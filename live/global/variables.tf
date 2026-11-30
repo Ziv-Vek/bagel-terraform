@@ -14,6 +14,12 @@ variable "region" {
   default     = "us-east-1"
 }
 
+variable "domain" {
+  description = "The public domain. Its DNS zone is on Cloudflare; the certificate covers it and its subdomains."
+  type        = string
+  default     = "bagelangle.com"
+}
+
 variable "github_subject_prefix" {
   description = "The bagel repo's OIDC subject prefix, as GitHub reports it (GET /repos/Ziv-Vek/bagel/actions/oidc/customization/sub). It contains the owner and repo IDs, so another repo that later takes the same name can't assume the CI role."
   type        = string

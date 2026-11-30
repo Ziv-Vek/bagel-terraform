@@ -3,6 +3,11 @@ output "ecr_repository_urls" {
   value       = { for name, repo in aws_ecr_repository.app : name => repo.repository_url }
 }
 
+output "certificate_arn" {
+  description = "The validated certificate for the domain and *.domain. The ALBs find it by hostname."
+  value       = aws_acm_certificate_validation.site.certificate_arn
+}
+
 output "ci_role_arn" {
   description = "The role GitHub Actions assumes in the bagel repo (set as the AWS_ROLE_ARN repository variable)."
   value       = aws_iam_role.ci.arn

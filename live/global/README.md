@@ -13,6 +13,19 @@ Account-wide resources shared by every environment. State: `global/terraform.tfs
 | Encryption | AES256 (SSE-S3) | |
 | Lifecycle | Keep every `v*` image; keep the newest 30 `sha-*` images | Releases stay available as rollback targets. The `v*` rule has the higher priority, so a release image is kept even though it also carries a `sha-*` tag. |
 
+## TLS certificate
+
+One ACM certificate for `bagelangle.com` and `*.bagelangle.com` (the `domain` variable). The ALBs find it by hostname.
+
+Cloudflare's edge certificate covers only the visitor's connection to Cloudflare. Between Cloudflare and the ALB, and for any name that isn't proxied, the ALB presents this certificate.
+
+| Setting | Value | Why |
+|---|---|---|
+| Validation | DNS, through one CNAME that Terraform writes in the Cloudflare zone | ACM renews the certificate by itself as long as the record exists. |
+| The validation record | Not proxied | A proxied record answers with Cloudflare's addresses, so ACM would never see the CNAME. |
+| One record for two names | Only the record for `bagelangle.com` is created | ACM gives `*.bagelangle.com` the same record, and Cloudflare rejects a duplicate. |
+| Replacement | `create_before_destroy` | A new certificate is issued before the old one is removed, so the ALBs always have one. |
+
 ## GitHub Actions access (OIDC)
 
 CI in the `bagel` repo gets short-lived AWS credentials; no access key is stored in GitHub.
@@ -35,4 +48,5 @@ CI in the `bagel` repo gets short-lived AWS credentials; no access key is stored
 |---|---|
 | `ecr_repository_urls` | Image addresses, by component |
 | `ecr_registry` | The registry host, for `docker login` |
+| `certificate_arn` | The validated certificate |
 | `ci_role_arn` | The role GitHub Actions assumes |
