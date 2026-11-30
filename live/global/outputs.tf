@@ -3,6 +3,11 @@ output "ecr_repository_urls" {
   value       = { for name, repo in aws_ecr_repository.app : name => repo.repository_url }
 }
 
+output "ci_role_arn" {
+  description = "The role GitHub Actions assumes in the bagel repo (set as the AWS_ROLE_ARN repository variable)."
+  value       = aws_iam_role.ci.arn
+}
+
 output "ecr_registry" {
   description = "The registry host, for docker login."
   value       = split("/", values(aws_ecr_repository.app)[0].repository_url)[0]
