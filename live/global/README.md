@@ -17,8 +17,6 @@ Account-wide resources shared by every environment. State: `global/terraform.tfs
 
 One ACM certificate for `bagelangle.com` and `*.bagelangle.com` (the `domain` variable). The ALBs find it by hostname.
 
-Cloudflare's edge certificate covers only the visitor's connection to Cloudflare. Between Cloudflare and the ALB, and for any name that isn't proxied, the ALB presents this certificate.
-
 | Setting | Value | Why |
 |---|---|---|
 | Validation | DNS, through one CNAME that Terraform writes in the Cloudflare zone | ACM renews the certificate by itself as long as the record exists. |
