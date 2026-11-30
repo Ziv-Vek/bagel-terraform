@@ -40,6 +40,25 @@ CI in the `bagel` repo gets short-lived AWS credentials; no access key is stored
 - **Read and tag, not only push:** promotion by tag reuses the image built from `main` instead of rebuilding it. A `stag_*` run checks the commit's images exist; a `prod_*` run adds a `v*` tag to the same image.
 - **Jobs that use AWS can't run in a GitHub environment:** an environment changes the subject to `...:environment:<name>`, which the role doesn't trust.
 
+## Cloudflare: settings, public names, caching
+
+The site is proxied by Cloudflare (orange cloud). Cloudflare connects to the ALBs over HTTPS, and the ALBs accept only Cloudflare's addresses (see the `network` layers).
+
+| Setting | Value | Why |
+|---|---|---|
+| SSL mode | Full (strict) | Cloudflare checks the ALB's ACM certificate, so the hop to the origin is encrypted and authenticated. |
+| Always Use HTTPS | On | Visitors on HTTP are redirected at the edge. |
+| Minimum TLS | 1.2 | Older versions are broken. |
+
+**Public names** (proxied CNAMEs, owned by Terraform): `dev` and `staging` point at `origin-dev.bagelangle.com`. Each `origin-<cluster>` name is DNS-only and belongs to that cluster's external-dns, which keeps it pointing at the current ALB. A recreated ALB changes nothing here.
+
+**Cache rules** (on top of Cloudflare's default, which caches pictures, CSS and JavaScript):
+
+| Rule | Matches | Effect |
+|---|---|---|
+| Never cache dev, staging or the API | `dev.` and `staging.` hosts; `/api` and `/api/*` on any host | Bypass |
+| Cache production HTML for a minute | `/` and `*.html` on the production hosts | Edge TTL 60 s; browsers follow the origin's headers |
+
 ## Outputs
 
 | Output | Used for |
