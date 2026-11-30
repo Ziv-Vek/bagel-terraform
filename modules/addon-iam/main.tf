@@ -17,6 +17,8 @@ module "aws_load_balancer_controller" {
   use_name_prefix = false
 
   attach_aws_lb_controller_policy = true
+  # The module's default policy name is fixed, so a second cluster in the account would collide.
+  aws_lb_controller_policy_name = "${var.cluster_name}-aws-load-balancer-controller"
 
   associations = {
     this = {
