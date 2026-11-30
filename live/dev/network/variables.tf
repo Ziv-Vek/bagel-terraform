@@ -13,3 +13,8 @@ variable "region" {
   type        = string
   default     = "us-east-1"
 }
+
+variable "alb_allowed_cidrs" {
+  description = "Addresses allowed to reach dev and staging, e.g. [\"203.0.113.7/32\"]: the team's IPs, and later the VPN's exit address. Kept in terraform.tfvars, out of Git."
+  type        = list(string)
+}

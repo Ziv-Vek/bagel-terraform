@@ -22,3 +22,20 @@ variable "zone_ids" {
     error_message = "zone_ids needs at least two zones, and not use1-az3."
   }
 }
+
+variable "alb_cloudflare_access" {
+  description = "Create the ALB security group that accepts only Cloudflare's ranges (for a site proxied by Cloudflare)."
+  type        = bool
+  default     = true
+}
+
+variable "alb_allowed_cidrs" {
+  description = "If set, create an ALB security group that accepts only these addresses, e.g. the team's IPs and the VPN's exit address. For environments the public mustn't reach."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = !contains(var.alb_allowed_cidrs, "0.0.0.0/0")
+    error_message = "alb_allowed_cidrs must list specific addresses, not 0.0.0.0/0."
+  }
+}

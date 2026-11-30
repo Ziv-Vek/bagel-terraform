@@ -2,8 +2,6 @@
 
 The dev environment's VPC, built by [`modules/network`](../../../modules/network/). State: `dev/network/terraform.tfstate` in the state bucket. How to run it: [the main README](../../../README.md#run-a-layer).
 
-It reads Cloudflare's IP ranges from Cloudflare's public API, so it needs no Cloudflare token.
-
 ## Address plan
 
 VPC `bagel-dev`, `10.10.0.0/16`:
@@ -26,22 +24,22 @@ The rest of the range is free.
 | VPC `Name` tag | `bagel-dev` | The Load Balancer Controller finds the VPC by this tag. |
 | Default security group | Kept, with no rules | Nothing gets access by landing in it by accident. |
 
-## The public ALB's security group
+## The ALB's security group
 
-`bagel-dev-alb-public`. The site is proxied by Cloudflare, so the ALB accepts traffic only from Cloudflare.
+`bagel-dev-alb-allowlist`. dev and staging are for the team only, so the ALB they share accepts only the addresses in `alb_allowed_cidrs` (set in `terraform.tfvars`, out of Git): the team's IPs, and the VPN's exit address once the VPN exists. Anyone else's connection times out.
 
 | Direction | Ports | Peer |
 |---|---|---|
-| In | 80, 443 | Prefix list `bagel-dev-cloudflare-ipv4` |
+| In | 80, 443 | Each address in `alb_allowed_cidrs` |
 | Out | 8080 | The VPC (the pods) |
 
-- **The prefix list holds Cloudflare's IPv4 ranges,** read from `https://api.cloudflare.com/client/v4/ips` on every plan, so a plan shows any change Cloudflare makes to them.
-- **No IPv6:** the ALB is IPv4-only, so Cloudflare reaches it over IPv4.
+- **Not through Cloudflare:** `dev` and `staging` are DNS-only names. Through Cloudflare's proxy, every visitor would arrive from Cloudflare's addresses, and the allowlist would mean nothing.
 - **The Ingresses attach the group by its `Name` tag,** so no security group ID appears in Git.
+- **Production is the opposite:** `bagel-prod-alb-public` accepts only Cloudflare's ranges (the module's `alb_cloudflare_access`), because the site is public and proxied.
 
 ## Cost
 
-The NAT gateway costs about $0.045 an hour plus its public IP at $0.005 an hour, about $1.20 a day, plus $0.045 per GB it processes. The VPC, subnets, security group and prefix list are free.
+The NAT gateway costs about $0.045 an hour plus its public IP at $0.005 an hour, about $1.20 a day, plus $0.045 per GB it processes. The VPC, subnets and security group are free.
 
 ## Outputs
 
@@ -51,4 +49,4 @@ The NAT gateway costs about $0.045 an hour plus its public IP at $0.005 an hour,
 | `private_subnet_ids` | The EKS cluster and its nodes |
 | `public_subnet_ids`, `public_subnet_cidrs` | The public ALB; the pods' network policies allow the ALB from these ranges |
 | `nat_public_ip` | The address outbound traffic comes from |
-| `public_alb_security_group_id`, `public_alb_security_group_name` | The Ingress annotations |
+| `allowlist_alb_security_group_name` | The Ingress annotations of dev and staging |

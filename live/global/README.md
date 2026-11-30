@@ -42,7 +42,7 @@ CI in the `bagel` repo gets short-lived AWS credentials; no access key is stored
 
 ## Cloudflare: settings, public names, caching
 
-The site is proxied by Cloudflare (orange cloud). Cloudflare connects to the ALBs over HTTPS, and the ALBs accept only Cloudflare's addresses (see the `network` layers).
+Production is proxied by Cloudflare (orange cloud): Cloudflare connects to the prod ALB over HTTPS, and that ALB accepts only Cloudflare's addresses (see the `network` layers). dev and staging are not proxied: their ALB accepts only allowlisted addresses.
 
 | Setting | Value | Why |
 |---|---|---|
@@ -50,13 +50,13 @@ The site is proxied by Cloudflare (orange cloud). Cloudflare connects to the ALB
 | Always Use HTTPS | On | Visitors on HTTP are redirected at the edge. |
 | Minimum TLS | 1.2 | Older versions are broken. |
 
-**Public names** (proxied CNAMEs, owned by Terraform): `dev` and `staging` point at `origin-dev.bagelangle.com`. Each `origin-<cluster>` name is DNS-only and belongs to that cluster's external-dns, which keeps it pointing at the current ALB. A recreated ALB changes nothing here.
+**Names** (CNAMEs owned by Terraform): `dev` and `staging` point at `origin-dev.bagelangle.com` and are **DNS-only**; through Cloudflare's proxy every visitor would arrive from Cloudflare's addresses, and dev's allowlist would mean nothing. Each `origin-<cluster>` name is DNS-only and belongs to that cluster's external-dns, which keeps it pointing at the current ALB. A recreated ALB changes nothing here.
 
 **Cache rules** (on top of Cloudflare's default, which caches pictures, CSS and JavaScript):
 
 | Rule | Matches | Effect |
 |---|---|---|
-| Never cache dev, staging or the API | `dev.` and `staging.` hosts; `/api` and `/api/*` on any host | Bypass |
+| Never cache the API | `/api` and `/api/*` | Bypass |
 | Cache production HTML for a minute | `/` and `*.html` on the production hosts | Edge TTL 60 s; browsers follow the origin's headers |
 
 ## Outputs

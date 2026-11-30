@@ -29,11 +29,21 @@ output "nat_public_ip" {
 }
 
 output "public_alb_security_group_id" {
-  description = "The public ALB's security group: HTTP and HTTPS from Cloudflare only."
-  value       = aws_security_group.public_alb.id
+  description = "The ALB security group open only to Cloudflare, if created."
+  value       = try(aws_security_group.public_alb[0].id, null)
 }
 
 output "public_alb_security_group_name" {
-  description = "The same security group's Name tag, which the Ingress annotations use."
-  value       = aws_security_group.public_alb.tags["Name"]
+  description = "Its Name tag, which the Ingress annotations use."
+  value       = try(aws_security_group.public_alb[0].tags["Name"], null)
+}
+
+output "allowlist_alb_security_group_id" {
+  description = "The ALB security group open only to alb_allowed_cidrs, if created."
+  value       = try(aws_security_group.allowlist_alb[0].id, null)
+}
+
+output "allowlist_alb_security_group_name" {
+  description = "Its Name tag, which the Ingress annotations use."
+  value       = try(aws_security_group.allowlist_alb[0].tags["Name"], null)
 }

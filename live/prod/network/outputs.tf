@@ -37,3 +37,8 @@ output "public_alb_security_group_name" {
   description = "The same security group's Name tag, for the Ingress annotations."
   value       = module.network.public_alb_security_group_name
 }
+
+output "allowlist_alb_security_group_name" {
+  description = "The ALB security group open only to the allowlisted addresses, if any."
+  value       = module.network.allowlist_alb_security_group_name
+}

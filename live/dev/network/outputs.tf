@@ -28,12 +28,7 @@ output "nat_public_ip" {
   value       = module.network.nat_public_ip
 }
 
-output "public_alb_security_group_id" {
-  description = "The public ALB's security group: HTTP and HTTPS from Cloudflare only."
-  value       = module.network.public_alb_security_group_id
-}
-
-output "public_alb_security_group_name" {
-  description = "The same security group's Name tag, for the Ingress annotations."
-  value       = module.network.public_alb_security_group_name
+output "allowlist_alb_security_group_name" {
+  description = "The ALB security group for dev and staging: open only to the allowlisted addresses. The Ingress annotations name it."
+  value       = module.network.allowlist_alb_security_group_name
 }

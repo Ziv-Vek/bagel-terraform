@@ -8,7 +8,7 @@ Terraform for Bagel Angle's AWS infrastructure. Plain Terraform: one folder per 
 |---|---|---|---|
 | 1 | [`live/bootstrap`](live/bootstrap/) | The S3 bucket that holds every other layer's state | Local, where it was applied |
 | 2 | [`live/global`](live/global/) | Account-wide resources shared by all environments: the ECR repositories, the GitHub OIDC provider with the CI role, the TLS certificate, and the Cloudflare zone settings, cache rules and public DNS names | `global/terraform.tfstate` in the state bucket |
-| 3 | [`live/dev/network`](live/dev/network/) | The dev VPC: subnets in two zones, one NAT gateway, and the public ALB's Cloudflare-only security group | `dev/network/terraform.tfstate` |
+| 3 | [`live/dev/network`](live/dev/network/) | The dev VPC: subnets in two zones, one NAT gateway, and the ALB security group that admits only allowlisted addresses | `dev/network/terraform.tfstate` |
 | 4 | [`live/dev/cluster`](live/dev/cluster/) | The dev EKS cluster `bagel-dev`: 3 Spot nodes, EKS-managed add-ons, KMS-encrypted secrets | `dev/cluster/terraform.tfstate` |
 | 5 | [`live/dev/platform`](live/dev/platform/) | The add-ons' AWS roles, the dev and staging secrets, and ArgoCD with its repo access | `dev/platform/terraform.tfstate` |
 | 6 | [`live/prod/network`](live/prod/network/), [`cluster`](live/prod/cluster/), [`platform`](live/prod/platform/) | The same for production: VPC `10.20.0.0/16`, cluster `bagel-prod` on 2 on-demand nodes, production's secrets and ArgoCD | `prod/<layer>/terraform.tfstate` |
@@ -21,7 +21,7 @@ Environment layers call shared modules from `modules/`, so dev and prod are buil
 
 | Module | Builds | Used by |
 |---|---|---|
-| [`modules/network`](modules/network/) | A VPC across two zones ([terraform-aws-modules/vpc](https://registry.terraform.io/modules/terraform-aws-modules/vpc/aws) 6.9.0), one NAT gateway, and a public ALB security group open only to Cloudflare | `live/<env>/network` |
+| [`modules/network`](modules/network/) | A VPC across two zones ([terraform-aws-modules/vpc](https://registry.terraform.io/modules/terraform-aws-modules/vpc/aws) 6.9.0), one NAT gateway, and the ALB security group: open only to Cloudflare (production) or only to an allowlist of addresses (dev and staging) | `live/<env>/network` |
 | [`modules/eks-cluster`](modules/eks-cluster/) | An EKS cluster ([terraform-aws-modules/eks](https://registry.terraform.io/modules/terraform-aws-modules/eks/aws) 21.30.2) with one managed node group, access entries, Pod Identity and KMS encryption | `live/<env>/cluster` |
 | [`modules/addon-iam`](modules/addon-iam/) | Pod Identity roles for the Load Balancer Controller and External Secrets, and one read-only role per secret path | `live/<env>/platform` |
 | [`modules/app-secrets`](modules/app-secrets/) | The demo secret per environment (write-only, never in state) and the entry for external-dns's Cloudflare token | `live/<env>/platform` |
@@ -58,7 +58,7 @@ terraform apply tfplan
 - `live/bootstrap` has no backend, so it runs without `-backend-config` (see [its README](live/bootstrap/README.md)).
 - `live/global` also writes DNS records, so it needs `CLOUDFLARE_API_TOKEN`: a Cloudflare API token limited to the zone, with Zone Read and DNS Edit.
 - The `network` layers read Cloudflare's IP ranges from its public API and need no token.
-- The `cluster` layers also need `admin_cidrs` in `terraform.tfvars`: the addresses allowed to reach the cluster's public API endpoint.
+- The `cluster` layers also need `admin_cidrs` in `terraform.tfvars`: the addresses allowed to reach the cluster's public API endpoint. `live/dev/network` needs `alb_allowed_cidrs`: the addresses allowed to reach dev and staging.
 - The `platform` layers talk to the cluster and to GitHub: run them from an address in `admin_cidrs`, with `GITHUB_TOKEN` set (for example `export GITHUB_TOKEN=$(gh auth token)`). After the first apply, apply the cluster's root Application from `bagel-argo-configs` (see `live/dev/platform`).
 - In PowerShell, quote the flag: `terraform init "-backend-config=../backend.hcl"`.
 - The AWS provider is a large download. Set `TF_PLUGIN_CACHE_DIR` to a folder (for example `~/.terraform.d/plugin-cache`) so all layers share one copy.
