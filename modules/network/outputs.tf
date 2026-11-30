@@ -1,0 +1,39 @@
+output "vpc_id" {
+  description = "The VPC's ID."
+  value       = module.vpc.vpc_id
+}
+
+output "vpc_cidr" {
+  description = "The VPC's IPv4 range."
+  value       = module.vpc.vpc_cidr_block
+}
+
+output "private_subnet_ids" {
+  description = "Private subnets, one per zone: nodes, pods and internal load balancers."
+  value       = module.vpc.private_subnets
+}
+
+output "public_subnet_ids" {
+  description = "Public subnets, one per zone: the public ALB and the NAT gateway."
+  value       = module.vpc.public_subnets
+}
+
+output "public_subnet_cidrs" {
+  description = "Public subnet ranges. The pods' network policies allow the ALB from these on 8080."
+  value       = module.vpc.public_subnets_cidr_blocks
+}
+
+output "nat_public_ip" {
+  description = "The NAT gateway's public IP: the source address of all outbound traffic from the private subnets."
+  value       = module.vpc.nat_public_ips[0]
+}
+
+output "public_alb_security_group_id" {
+  description = "The public ALB's security group: HTTP and HTTPS from Cloudflare only."
+  value       = aws_security_group.public_alb.id
+}
+
+output "public_alb_security_group_name" {
+  description = "The same security group's Name tag, which the Ingress annotations use."
+  value       = aws_security_group.public_alb.tags["Name"]
+}

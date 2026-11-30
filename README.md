@@ -8,8 +8,17 @@ Terraform for Bagel Angle's AWS infrastructure. Plain Terraform: one folder per 
 |---|---|---|---|
 | 1 | [`live/bootstrap`](live/bootstrap/) | The S3 bucket that holds every other layer's state | Local, where it was applied |
 | 2 | [`live/global`](live/global/) | Account-wide resources shared by all environments: the ECR repositories, the GitHub OIDC provider with the CI role, and the TLS certificate | `global/terraform.tfstate` in the state bucket |
+| 3 | [`live/dev/network`](live/dev/network/) | The dev VPC: subnets in two zones, one NAT gateway, and the public ALB's Cloudflare-only security group | `dev/network/terraform.tfstate` |
 
 Each layer has its own state, so a change in one can't touch another, and a plan shows only what that layer owns.
+
+## Modules
+
+Environment layers call shared modules from `modules/`, so dev and prod are built by the same code with different values.
+
+| Module | Builds | Used by |
+|---|---|---|
+| [`modules/network`](modules/network/) | A VPC across two zones ([terraform-aws-modules/vpc](https://registry.terraform.io/modules/terraform-aws-modules/vpc/aws) 6.9.0), one NAT gateway, and a public ALB security group open only to Cloudflare | `live/dev/network` |
 
 ## Conventions
 
@@ -41,6 +50,7 @@ terraform apply tfplan
 
 - `live/bootstrap` has no backend, so it runs without `-backend-config` (see [its README](live/bootstrap/README.md)).
 - `live/global` also writes DNS records, so it needs `CLOUDFLARE_API_TOKEN`: a Cloudflare API token limited to the zone, with Zone Read and DNS Edit.
+- `live/dev/network` reads Cloudflare's IP ranges from its public API and needs no token.
 - In PowerShell, quote the flag: `terraform init "-backend-config=../backend.hcl"`.
 - The AWS provider is a large download. Set `TF_PLUGIN_CACHE_DIR` to a folder (for example `~/.terraform.d/plugin-cache`) so all layers share one copy.
 
@@ -48,7 +58,7 @@ terraform apply tfplan
 
 ```sh
 terraform fmt -check -recursive
-terraform -chdir=live/global validate
+terraform -chdir=live/<layer> validate
 tflint --recursive --config "$PWD/.tflint.hcl"
 ```
 
