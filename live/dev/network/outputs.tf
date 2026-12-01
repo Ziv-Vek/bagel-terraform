@@ -32,3 +32,13 @@ output "allowlist_alb_security_group_name" {
   description = "The ALB security group for dev and staging: open only to the allowlisted addresses. The Ingress annotations name it."
   value       = module.network.allowlist_alb_security_group_name
 }
+
+output "route_table_ids" {
+  description = "Every route table in the VPC, for the VPN link's routes."
+  value       = module.network.route_table_ids
+}
+
+output "allowlist_alb_security_group_id" {
+  description = "The same group's ID, for the VPN link's rule."
+  value       = module.network.allowlist_alb_security_group_id
+}

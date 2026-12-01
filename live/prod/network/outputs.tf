@@ -42,3 +42,8 @@ output "allowlist_alb_security_group_name" {
   description = "The ALB security group open only to the allowlisted addresses, if any."
   value       = module.network.allowlist_alb_security_group_name
 }
+
+output "route_table_ids" {
+  description = "Every route table in the VPC, for the VPN link's routes."
+  value       = module.network.route_table_ids
+}

@@ -47,3 +47,8 @@ output "allowlist_alb_security_group_name" {
   description = "Its Name tag, which the Ingress annotations use."
   value       = try(aws_security_group.allowlist_alb[0].tags["Name"], null)
 }
+
+output "route_table_ids" {
+  description = "Every route table in the VPC (private and public), for routes to peered VPCs."
+  value       = concat(module.vpc.private_route_table_ids, module.vpc.public_route_table_ids)
+}

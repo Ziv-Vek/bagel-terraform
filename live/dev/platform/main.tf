@@ -43,5 +43,12 @@ module "argocd" {
     g, developer, role:developer
   EOT
 
+  # The UI goes on an internal ALB that only VPN users reach. Its security group comes from dev/vpn-link.
+  ui = {
+    hostname            = "argocd-dev.bagelangle.com"
+    load_balancer_name  = "bagel-dev-internal"
+    security_group_name = "bagel-dev-alb-internal"
+  }
+
   depends_on = [module.addon_iam]
 }

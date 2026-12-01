@@ -38,6 +38,35 @@ locals {
   }
 }
 
+locals {
+  # The UI on an internal ALB, reachable only over the VPN. TLS ends at the ALB (the wildcard ACM
+  # certificate, found by host name); ArgoCD itself serves plain HTTP. external-dns publishes the name.
+  ui_values = var.ui == null ? "" : yamlencode({
+    global = { domain = var.ui.hostname }
+    server = {
+      ingress = {
+        enabled          = true
+        controller       = "generic"
+        ingressClassName = "alb"
+        hostname         = var.ui.hostname
+        annotations = {
+          "alb.ingress.kubernetes.io/scheme"                              = "internal"
+          "alb.ingress.kubernetes.io/target-type"                         = "ip"
+          "alb.ingress.kubernetes.io/group.name"                          = "internal"
+          "alb.ingress.kubernetes.io/load-balancer-name"                  = var.ui.load_balancer_name
+          "alb.ingress.kubernetes.io/security-groups"                     = var.ui.security_group_name
+          "alb.ingress.kubernetes.io/manage-backend-security-group-rules" = "true"
+          "alb.ingress.kubernetes.io/listen-ports"                        = "[{\"HTTP\": 80}, {\"HTTPS\": 443}]"
+          "alb.ingress.kubernetes.io/ssl-redirect"                        = "443"
+          "alb.ingress.kubernetes.io/ssl-policy"                          = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+          "alb.ingress.kubernetes.io/healthcheck-path"                    = "/healthz"
+          "external-dns.kubernetes.io/hostname"                           = var.ui.hostname
+        }
+      }
+    }
+  })
+}
+
 resource "helm_release" "argocd" {
   name             = "argocd"
   repository       = "https://argoproj.github.io/argo-helm"
@@ -46,7 +75,7 @@ resource "helm_release" "argocd" {
   namespace        = "argocd"
   create_namespace = true
 
-  values = [yamlencode(local.values)]
+  values = compact([yamlencode(local.values), local.ui_values])
 }
 
 # One read-only deploy key per repository and cluster: ArgoCD can read the repo and nothing else.

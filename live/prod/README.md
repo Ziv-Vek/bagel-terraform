@@ -4,9 +4,9 @@ The production environment: the same modules as [`live/dev`](../dev/), applied i
 
 | | dev | prod | Why |
 |---|---|---|---|
-| VPC | `bagel-dev`, `10.10.0.0/16` | `bagel-prod`, `10.20.0.0/16` | Separate networks; the ranges don't overlap, so both can be peered to the VPN later. |
+| VPC | `bagel-dev`, `10.10.0.0/16` | `bagel-prod`, `10.20.0.0/16` | Separate networks; the ranges don't overlap, so both are peered to the VPN hub. |
 | Cluster | `bagel-dev` | `bagel-prod` | Production doesn't share a cluster, nodes or upgrades with anything else. |
-| Nodes | 3 Spot (`t3.medium`, `t3a.medium`) | 2 on-demand `t3.medium`, one per zone | No Spot interruptions in production. |
+| Nodes | 2 on-demand `t3.medium`, one per zone | 2 on-demand `t3.medium`, one per zone | The same size today; production's are its own, so they can grow without touching dev. |
 | Environments | `dev`, `staging` | `production` | |
 | Secret readers | `dev/*`, `staging/*`, `bagel-dev/external-dns/*` | `production/*`, `bagel-prod/external-dns/*` | Each namespace reads only its own environment's secrets. |
 | ArgoCD accounts | `developer`: can sync `bagel-dev` and `bagel-staging` | `developer`: read-only; `release-manager`: can sync `bagel-production` | Production changes only when a release manager syncs it. |

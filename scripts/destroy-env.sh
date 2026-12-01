@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Destroys one environment's cluster and network in the order that leaves nothing behind:
-#   1. Delete the apps that own Ingresses while the Load Balancer Controller and external-dns still
-#      run, so the ALB, its target groups and the origin DNS record are removed by their owners.
-#   2. terraform destroy: platform -> cluster -> network.
+#   1. Delete everything that owns an Ingress (the bagel apps and ArgoCD's UI) while the Load Balancer
+#      Controller and external-dns still run, so the ALBs, their target groups and DNS records are
+#      removed by their owners.
+#   2. terraform destroy: vpn-link -> platform -> cluster -> network. The internal ALB used vpn-link's
+#      security group, so vpn-link can only go once that ALB is gone.
 # Usage: scripts/destroy-env.sh dev|prod   (from the repo root, with AWS_PROFILE set and gh logged in)
 set -euo pipefail
 
@@ -37,29 +39,34 @@ if aws eks describe-cluster --name "$cluster" --region "$region" >/dev/null 2>&1
     fi
   done
 
-  echo "Waiting for the ALB ${cluster}-public to be deleted."
-  for _ in $(seq 1 60); do
-    if ! aws elbv2 describe-load-balancers --names "${cluster}-public" --region "$region" >/dev/null 2>&1; then
-      echo "The ALB is gone."
-      break
+  echo "Deleting ArgoCD's UI Ingress (Terraform would only uninstall it after the controller is gone)."
+  kubectl -n argocd delete ingress argocd-server --ignore-not-found --wait=true
+
+  for alb in "${cluster}-public" "${cluster}-internal"; do
+    echo "Waiting for the ALB ${alb} to be deleted."
+    for _ in $(seq 1 60); do
+      if ! aws elbv2 describe-load-balancers --names "$alb" --region "$region" >/dev/null 2>&1; then
+        echo "${alb} is gone."
+        break
+      fi
+      sleep 10
+    done
+    if aws elbv2 describe-load-balancers --names "$alb" --region "$region" >/dev/null 2>&1; then
+      echo "${alb} still exists after 10 minutes. Check the Load Balancer Controller's logs before going on." >&2
+      exit 1
     fi
-    sleep 10
   done
-  if aws elbv2 describe-load-balancers --names "${cluster}-public" --region "$region" >/dev/null 2>&1; then
-    echo "The ALB still exists after 10 minutes. Check the Load Balancer Controller's logs before going on." >&2
-    exit 1
-  fi
-  echo "Giving external-dns a minute to remove the origin record."
+  echo "Giving external-dns a minute to remove the DNS records."
   sleep 60
 fi
 
 GITHUB_TOKEN="$(gh auth token)"
 export GITHUB_TOKEN
-for layer in platform cluster network; do
+for layer in vpn-link platform cluster network; do
   echo "terraform destroy: live/${env_name}/${layer}"
   terraform -chdir="live/${env_name}/${layer}" init -input=false -backend-config=../../backend.hcl >/dev/null
   terraform -chdir="live/${env_name}/${layer}" destroy -input=false -auto-approve
 done
 
 echo "Done. Check for leftovers: ALBs, target groups, ENIs, Elastic IPs, controller security groups,"
-echo "and the origin-${env_name} and extdns- TXT records in Cloudflare."
+echo "and the origin-${env_name}, argocd-${env_name} and extdns- TXT records in Cloudflare."

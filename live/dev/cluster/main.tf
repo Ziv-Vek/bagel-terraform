@@ -17,8 +17,8 @@ module "cluster" {
   subnet_ids  = data.terraform_remote_state.network.outputs.private_subnet_ids
   admin_cidrs = var.admin_cidrs
 
-  # Dev runs on Spot: cheaper, and an interruption only costs dev a pod restart.
-  node_instance_types = ["t3.medium", "t3a.medium"]
-  node_capacity_type  = "SPOT"
-  node_count          = 3
+  # Dev and staging carry no real traffic: two on-demand nodes, one per zone, are enough.
+  node_instance_types = ["t3.medium"]
+  node_capacity_type  = "ON_DEMAND"
+  node_count          = 2
 }

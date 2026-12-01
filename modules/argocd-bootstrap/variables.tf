@@ -34,3 +34,13 @@ variable "rbac_policy_csv" {
   description = "ArgoCD RBAC rules. Everyone else gets role:readonly."
   type        = string
 }
+
+variable "ui" {
+  description = "Publish the UI on an internal ALB: its host name, the ALB's name and its security group's Name tag. Null keeps the UI reachable only through kubectl port-forward."
+  type = object({
+    hostname            = string
+    load_balancer_name  = string
+    security_group_name = string
+  })
+  default = null
+}
