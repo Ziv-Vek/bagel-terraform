@@ -36,3 +36,13 @@ variable "ecr_repositories" {
   type        = set(string)
   default     = ["web", "api"]
 }
+
+variable "team_cidrs" {
+  description = "The team's addresses, each as a /32: the only ones Cloudflare lets reach staging. Include the VPN's exit address. Kept in terraform.tfvars."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.team_cidrs) > 0 && !contains(var.team_cidrs, "0.0.0.0/0")
+    error_message = "List at least one address, and never 0.0.0.0/0: staging isn't public."
+  }
+}

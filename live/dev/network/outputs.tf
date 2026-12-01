@@ -42,3 +42,8 @@ output "allowlist_alb_security_group_id" {
   description = "The same group's ID, for the VPN link's rule."
   value       = module.network.allowlist_alb_security_group_id
 }
+
+output "public_alb_security_group_name" {
+  description = "The Cloudflare-only ALB security group, for staging's ALB. The Ingress annotations name it."
+  value       = module.network.public_alb_security_group_name
+}

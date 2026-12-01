@@ -24,22 +24,22 @@ The rest of the range is free.
 | VPC `Name` tag | `bagel-dev` | The Load Balancer Controller finds the VPC by this tag. |
 | Default security group | Kept, with no rules | Nothing gets access by landing in it by accident. |
 
-## The ALB's security group
+## The ALBs' security groups
 
-`bagel-dev-alb-allowlist`. dev and staging are for the team only, so the ALB they share accepts only the addresses in `alb_allowed_cidrs` (set in `terraform.tfvars`, out of Git): the team's IPs, and the VPN's exit address once the VPN exists. Anyone else's connection times out.
+dev and staging each have their own internet-facing ALB, and both are for the team only, enforced in different places:
 
-| Direction | Ports | Peer |
-|---|---|---|
-| In | 80, 443 | Each address in `alb_allowed_cidrs` |
-| Out | 8080 | The VPC (the pods) |
+| Group | Used by | In (80, 443) | Out |
+|---|---|---|---|
+| `bagel-dev-alb-allowlist` | dev's ALB, `bagel-dev-public` | Each address in `alb_allowed_cidrs` (set in `terraform.tfvars`, out of Git), plus the VPN's exit address (added by `dev/vpn-link`) | 8080 to the VPC (the pods) |
+| `bagel-dev-alb-public` | staging's ALB, `bagel-staging-public` | Cloudflare's IPv4 ranges only (a managed prefix list built from Cloudflare's published list) | 8080 to the VPC |
 
-- **Not through Cloudflare:** `dev` and `staging` are DNS-only names. Through Cloudflare's proxy, every visitor would arrive from Cloudflare's addresses, and the allowlist would mean nothing.
-- **The Ingresses attach the group by its `Name` tag,** so no security group ID appears in Git.
-- **Production is the opposite:** `bagel-prod-alb-public` accepts only Cloudflare's ranges (the module's `alb_cloudflare_access`), because the site is public and proxied.
+- **dev isn't proxied:** `dev` is a DNS-only name, and anyone else's connection times out at the ALB.
+- **staging goes through Cloudflare, exactly like production,** so it's tested the way production is served (cache, headers, TLS at the edge). Its ALB can't tell visitors apart (they all arrive from Cloudflare), so Cloudflare keeps it to the team instead: a WAF rule blocks `staging` for anyone outside the team's addresses, and the ALB only accepts requests carrying the secret header Cloudflare adds (both in [`live/global`](../../global/)).
+- **The Ingresses attach a group by its `Name` tag,** so no security group ID appears in Git.
 
 ## Cost
 
-The NAT gateway costs about $0.045 an hour plus its public IP at $0.005 an hour, about $1.20 a day, plus $0.045 per GB it processes. The VPC, subnets and security group are free.
+The NAT gateway costs about $0.045 an hour plus its public IP at $0.005 an hour, about $1.20 a day, plus $0.045 per GB it processes. The VPC, subnets, security groups and prefix list are free.
 
 ## Outputs
 

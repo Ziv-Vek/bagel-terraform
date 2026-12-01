@@ -17,3 +17,8 @@ output "ecr_registry" {
   description = "The registry host, for docker login."
   value       = split("/", values(aws_ecr_repository.app)[0].repository_url)[0]
 }
+
+output "origin_web_acl_arn" {
+  description = "The WAF that admits only requests through our Cloudflare zone. Proxied environments name it in their Ingresses (alb.ingress.kubernetes.io/wafv2-acl-arn)."
+  value       = aws_wafv2_web_acl.origin.arn
+}
