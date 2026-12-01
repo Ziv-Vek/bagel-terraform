@@ -51,6 +51,10 @@ module "eks" {
       min_size       = var.node_count
       max_size       = var.node_count
       desired_size   = var.node_count
+
+      # Instances are named after the node group ("default") unless told otherwise. This names
+      # them after the cluster instead; every instance in the group gets the same Name.
+      launch_template_tags = { Name = "${var.name}-node" }
     }
   }
 }
