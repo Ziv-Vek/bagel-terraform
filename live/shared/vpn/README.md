@@ -9,7 +9,7 @@ The team's way into everything that isn't public: one AWS Client VPN endpoint in
 VPN user ══ Client VPN ══► hub VPC ┤
           10.100.0.0/22  10.30/16  └── peering ──► prod VPC 10.20/16: ArgoCD UI (internal ALB)
                             │
-                            └── NAT gateway ──► internet: dev and staging (allowlisted), everything else
+                            └── NAT gateway ──► internet: dev (allowlisted), staging (allowed by Cloudflare), the rest
 ```
 
 | Setting | Value | Why |
@@ -17,7 +17,7 @@ VPN user ══ Client VPN ══► hub VPC ┤
 | Hub VPC | `10.30.0.0/16`: an endpoint subnet and a public subnet in `use1-az1` | Holds only the VPN. No nodes. |
 | Client addresses | `10.100.0.0/22` | Mustn't overlap any VPC or the users' home networks. |
 | Authentication | Mutual TLS: our own CA, a server certificate imported into ACM, one client certificate per person | No passwords. One person's access is removed by revoking their certificate. |
-| Tunnel | **Full tunnel**, through the hub's NAT gateway | VPN users always leave AWS from one address, which dev and staging allowlist (D55). |
+| Tunnel | **Full tunnel**, through the hub's NAT gateway | VPN users always leave AWS from one address, which dev's ALB allowlists and staging's Cloudflare rule lets in. |
 | DNS for clients | The hub VPC's resolver | Names resolve the same way inside and outside the VPN. |
 | Subnet associations | One (`use1-az1`) | The association is what costs money; the trade-off is that the VPN depends on that zone. |
 | Dev and prod | Each peered to the hub, not to each other | Peering doesn't pass traffic on, so a VPN user reaches both but dev can't reach prod. |

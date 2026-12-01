@@ -49,4 +49,5 @@ The NAT gateway costs about $0.045 an hour plus its public IP at $0.005 an hour,
 | `private_subnet_ids` | The EKS cluster and its nodes |
 | `public_subnet_ids`, `public_subnet_cidrs` | The public ALB; the pods' network policies allow the ALB from these ranges |
 | `nat_public_ip` | The address outbound traffic comes from |
-| `allowlist_alb_security_group_name` | The Ingress annotations of dev and staging |
+| `allowlist_alb_security_group_name` | dev's Ingress annotations |
+| `public_alb_security_group_name` | staging's Ingress annotations |

@@ -4,7 +4,7 @@ variable "name" {
 }
 
 variable "cidr" {
-  description = "The VPC's IPv4 range, a /16. It mustn't overlap the other VPCs or the VPN client range, because the VPCs are peered to the VPN later."
+  description = "The VPC's IPv4 range, a /16. It mustn't overlap the other VPCs or the VPN client range, because the VPCs are peered to the VPN hub."
   type        = string
 
   validation {

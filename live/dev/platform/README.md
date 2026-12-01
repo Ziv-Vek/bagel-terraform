@@ -46,9 +46,9 @@ After the first apply, start ArgoCD on the cluster's root from [bagel-argo-confi
 kubectl apply -f argo/dev-root.yaml
 ```
 
-To open the UI until the VPN exists:
+The UI is at `https://argocd-dev.bagelangle.com`, on an internal ALB that only VPN users reach ([`shared/vpn`](../../shared/vpn/)). Without the VPN, a port-forward works too. The `admin` password:
 
 ```sh
-kubectl -n argocd port-forward svc/argocd-server 8080:80
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+kubectl -n argocd port-forward svc/argocd-server 8080:80     # without the VPN: http://localhost:8080
 ```
