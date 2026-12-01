@@ -10,8 +10,8 @@ set -euo pipefail
 
 env_name="${1:-}"
 case "$env_name" in
-  dev) apps=(bagel-dev bagel-staging) ;;
-  prod) apps=(bagel-production) ;;
+  dev) apps=(bagel-dev bagel-staging); albs=(bagel-dev-public bagel-staging-public argocd-dev-internal) ;;
+  prod) apps=(bagel-production); albs=(bagel-prod-public argocd-prod-internal) ;;
   *) echo "Usage: $0 dev|prod" >&2; exit 2 ;;
 esac
 cluster="bagel-${env_name}"
@@ -42,7 +42,7 @@ if aws eks describe-cluster --name "$cluster" --region "$region" >/dev/null 2>&1
   echo "Deleting ArgoCD's UI Ingress (Terraform would only uninstall it after the controller is gone)."
   kubectl -n argocd delete ingress argocd-server --ignore-not-found --wait=true
 
-  for alb in "${cluster}-public" "${cluster}-internal"; do
+  for alb in "${albs[@]}"; do
     echo "Waiting for the ALB ${alb} to be deleted."
     for _ in $(seq 1 60); do
       if ! aws elbv2 describe-load-balancers --names "$alb" --region "$region" >/dev/null 2>&1; then

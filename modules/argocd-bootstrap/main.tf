@@ -52,7 +52,7 @@ locals {
         annotations = {
           "alb.ingress.kubernetes.io/scheme"                              = "internal"
           "alb.ingress.kubernetes.io/target-type"                         = "ip"
-          "alb.ingress.kubernetes.io/group.name"                          = "internal"
+          "alb.ingress.kubernetes.io/group.name"                          = "argocd"
           "alb.ingress.kubernetes.io/load-balancer-name"                  = var.ui.load_balancer_name
           "alb.ingress.kubernetes.io/security-groups"                     = var.ui.security_group_name
           "alb.ingress.kubernetes.io/manage-backend-security-group-rules" = "true"

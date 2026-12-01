@@ -44,7 +44,7 @@ module "argocd" {
   # The UI goes on an internal ALB that only VPN users reach. Its security group comes from prod/vpn-link.
   ui = {
     hostname            = "argocd-prod.bagelangle.com"
-    load_balancer_name  = "bagel-prod-internal"
+    load_balancer_name  = "argocd-prod-internal"
     security_group_name = "bagel-prod-alb-internal"
   }
 
