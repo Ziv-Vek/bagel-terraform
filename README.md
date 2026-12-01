@@ -7,8 +7,8 @@ Terraform for Bagel Angle's AWS infrastructure. Plain Terraform: one folder per 
 | Order | Layer | Creates | State |
 |---|---|---|---|
 | 1 | [`live/bootstrap`](live/bootstrap/) | The S3 bucket that holds every other layer's state | Local, where it was applied |
-| 2 | [`live/global`](live/global/) | Account-wide resources shared by all environments: the ECR repositories, the GitHub OIDC provider with the CI role, the TLS certificate, and the Cloudflare zone settings, cache rules and public DNS names | `global/terraform.tfstate` in the state bucket |
-| 3 | [`live/dev/network`](live/dev/network/) | The dev VPC: subnets in two zones, one NAT gateway, and the ALB security group that admits only allowlisted addresses | `dev/network/terraform.tfstate` |
+| 2 | [`live/global`](live/global/) | Account-wide resources shared by all environments: the ECR repositories, the GitHub OIDC provider with the CI role, the TLS certificate, the Cloudflare zone settings, cache and firewall rules and public DNS names, and the origin lock (a secret header from Cloudflare, checked by an AWS WAF on the proxied ALBs) | `global/terraform.tfstate` in the state bucket |
+| 3 | [`live/dev/network`](live/dev/network/) | The dev VPC: subnets in two zones, one NAT gateway, and two ALB security groups: allowlisted addresses only (dev) and Cloudflare only (staging) | `dev/network/terraform.tfstate` |
 | 4 | [`live/dev/cluster`](live/dev/cluster/) | The dev EKS cluster `bagel-dev`: 2 on-demand nodes, EKS-managed add-ons, KMS-encrypted secrets | `dev/cluster/terraform.tfstate` |
 | 5 | [`live/dev/platform`](live/dev/platform/) | The add-ons' AWS roles, the dev and staging secrets, and ArgoCD with its repo access | `dev/platform/terraform.tfstate` |
 | 6 | [`live/prod/network`](live/prod/network/), [`cluster`](live/prod/cluster/), [`platform`](live/prod/platform/) | The same for production: VPC `10.20.0.0/16`, cluster `bagel-prod` on 2 on-demand nodes, production's secrets and ArgoCD | `prod/<layer>/terraform.tfstate` |
