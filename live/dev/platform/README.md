@@ -38,7 +38,8 @@ All are deleted at once on destroy (no recovery window), so a rebuild can reuse 
 | Health of `Application` objects | Custom health check | So a sync wave of Applications waits until they're healthy. |
 | Git polling | Every 60 s (`timeout.reconciliation`) | A push reaches the cluster within about a minute. |
 | Dex, notifications | Off | Not used. |
-| RBAC | Default `role:readonly`. Local account `developer` can sync `bagel-dev` and `bagel-staging`. | Developers deploy to dev and staging; nobody else changes anything. |
+| RBAC | Default `role:readonly`. Local accounts `developer` and `omer` can sync `bagel-dev` and `bagel-staging`. | Developers deploy to dev and staging; nobody else changes anything. Omer, who reviews the project, gets the same rights to try the flow. |
+| Local accounts' passwords | Set with `scripts/argocd-account-password.sh <account>`, once per cluster | ArgoCD keeps only a bcrypt hash, in `argocd-secret`. The password itself never enters Terraform's state. |
 
 After the first apply, start ArgoCD on the cluster's root from [bagel-argo-configs](https://github.com/Ziv-Vek/bagel-argo-configs#start-a-cluster):
 

@@ -5,15 +5,36 @@ Bagel Angle is a one-page bagel shop site (nginx) with a small API (FastAPI), de
 | Environment | Address | Who can reach it | Runs on |
 |---|---|---|---|
 | production | https://bagelangle.com, https://www.bagelangle.com | Everyone, through Cloudflare | `bagel-prod` |
-| staging | https://staging.bagelangle.com | The team only (home address or VPN), through Cloudflare like production | `bagel-dev` |
-| dev | https://dev.bagelangle.com | The team only (home address or VPN), straight to its ALB | `bagel-dev` |
+| staging | https://staging.bagelangle.com | VPN users and the team's home address, through Cloudflare like production | `bagel-dev` |
+| dev | https://dev.bagelangle.com | VPN users and the team's home address, straight to its ALB | `bagel-dev` |
 | ArgoCD UIs | https://argocd-dev.bagelangle.com, https://argocd-prod.bagelangle.com | VPN users only | each cluster |
+
+## For Omer
+
+Omer, everything in this README is running, and you're welcome to poke at all of it. You'll get by email:
+- your AWS sign-in: the address, your user name `omer` and a one-time password;
+- your ArgoCD password, for the user `omer` on both ArgoCD UIs;
+- your VPN profile, `omer.ovpn`, with your own certificate. Keep it to yourself.
+
+**What you need:**
+- **The [AWS VPN Client](https://aws.amazon.com/vpn/client-vpn-download/)**, or any OpenVPN client. Add `omer.ovpn` as a profile (File > Manage profiles > Add profile) and connect. Staging, dev and the ArgoCD UIs in the table above answer only over the VPN; production is public. It's a full tunnel, so all your traffic goes through AWS while you're connected: disconnect when you're done.
+- **An authenticator app:** AWS asks you to set one up the first time you sign in.
+- **A browser.** In AWS you get the role `ProjectCircleReviewer`: you can read everything except secret values and the Terraform state. Everything is in `us-east-1`.
+- **Optional, the AWS CLI v2 and kubectl,** over the VPN. You can read every Kubernetes object except Secrets, and restart or scale the apps in the `dev` namespace:
+  ```sh
+  aws configure sso --profile bagel     # the sign-in address, region us-east-1
+  aws eks update-kubeconfig --profile bagel --region us-east-1 --name bagel-dev
+  aws eks update-kubeconfig --profile bagel --region us-east-1 --name bagel-prod
+  ```
+- **Optional, git and Docker with Compose** (such as Docker Desktop), to run the app locally: `docker compose up --build` in the bagel repo, then http://localhost:8080.
+
+**In ArgoCD** you can sync `bagel-dev` and `bagel-staging` on the dev cluster, and `bagel-production` on the prod cluster, so you can try production's manual sync yourself. Everything else is read-only.
 
 ## The four repositories
 
 | Repo | What's in it | Owns |
 |---|---|---|
-| **bagel-terraform** (this one) | Terraform: VPCs, EKS clusters, IAM, secrets, ArgoCD's install, Cloudflare, the VPN | Everything in AWS and Cloudflare |
+| [bagel-terraform](https://github.com/Ziv-Vek/bagel-terraform) (this one) | Terraform: VPCs, EKS clusters, IAM, secrets, ArgoCD's install, Cloudflare, the VPN | Everything in AWS and Cloudflare |
 | [bagel](https://github.com/Ziv-Vek/bagel) | The site and the API, their Dockerfiles, CI (build, test, scan, push) and the promotion workflow; the load test | The images |
 | [bagel-helm-charts](https://github.com/Ziv-Vek/bagel-helm-charts) | One generic chart for any stateless HTTP component, and the `bagel` umbrella chart that uses it twice (web and API) | How a component is packaged |
 | [bagel-argo-configs](https://github.com/Ziv-Vek/bagel-argo-configs) | What ArgoCD deploys on each cluster: add-ons, namespaces with their guardrails, and each environment's values | Everything inside the clusters |
@@ -29,128 +50,15 @@ Bagel Angle is a one-page bagel shop site (nginx) with a small API (FastAPI), de
 
 The picture is rendered from [docs/architecture.html](docs/architecture.html), its editable source; open that file in a browser to view it.
 
-**Who reaches what:**
-
-```mermaid
-flowchart TB
-  visitors(["Visitors"])
-  team(["Team: home address or VPN"])
-
-  subgraph cf["Cloudflare: the bagelangle.com zone"]
-    edge["TLS, cache, staging's team-only rule,<br/>adds the secret origin header"]
-  end
-
-  subgraph aws["AWS us-east-1"]
-    vpn["VPN hub VPC 10.30.0.0/16<br/>Client VPN with mutual TLS,<br/>NAT gateway: the VPN's exit address"]
-
-    subgraph devvpc["dev VPC 10.10.0.0/16"]
-      devalb["ALB bagel-dev-public<br/>allowlisted addresses only"]
-      stgalb["ALB bagel-staging-public<br/>Cloudflare only + AWS WAF"]
-      devint["internal ALB<br/>ArgoCD dev UI"]
-      subgraph devcl["EKS bagel-dev: 2 × t3.medium"]
-        devns["namespace dev"]
-        stgns["namespace staging"]
-        devargo["ArgoCD and add-ons"]
-      end
-    end
-
-    subgraph prodvpc["prod VPC 10.20.0.0/16"]
-      prodalb["ALB bagel-prod-public<br/>Cloudflare only + AWS WAF"]
-      prodint["internal ALB<br/>ArgoCD prod UI"]
-      subgraph prodcl["EKS bagel-prod: 2 × t3.medium"]
-        prodns["namespace production"]
-        prodargo["ArgoCD and add-ons"]
-      end
-    end
-
-    sm[("Secrets Manager<br/>read through External Secrets")]
-  end
-
-  visitors -->|"bagelangle.com, www"| edge
-  team -->|"staging"| edge
-  team -->|"dev"| devalb
-  team -->|"VPN"| vpn
-  edge -->|"HTTPS + secret header"| stgalb
-  edge -->|"HTTPS + secret header"| prodalb
-  vpn -.->|"peering"| devint
-  vpn -.->|"peering"| prodint
-  devalb --> devns
-  stgalb --> stgns
-  prodalb --> prodns
-  devint --> devargo
-  prodint --> prodargo
-  devcl -.-> sm
-  prodcl -.-> sm
-```
-
-- Each ALB sends `/api` and `/api/*` to the API pods and everything else to the nginx pods.
-- dev and prod are peered to the VPN hub, never to each other, so dev can't reach prod.
-- Pods read only their own environment's secrets: each namespace's SecretStore assumes a role limited to that environment's path in Secrets Manager.
-
 **How a change gets to production:**
 
-```mermaid
-flowchart LR
-  dev(["Developer"])
+1. **dev:** a push to `main` runs CI in the bagel repo: test, build each image once, scan it with Trivy, push it to ECR as `sha-<7 characters>`. CI writes that tag into dev's values in bagel-argo-configs, and ArgoCD deploys it.
+2. **staging:** a `stag_*` tag on the commit writes the same image tag into staging's values, and ArgoCD deploys it.
+3. **production:** a `prod_<version>` tag (e.g. `prod_1.0.1`) first checks that the commit is on `main`, has a `stag_*` tag and is what staging runs, and stops if not. It then adds `v<version>` to the images in ECR and writes the image tag into production's values.
+4. **Manual sync:** ArgoCD shows production as out of sync until the release manager syncs it. dev and staging sync on their own within about a minute (ArgoCD polls Git every 60 seconds).
+5. **Rollback:** `git revert` the deploy commit in bagel-argo-configs, then sync production. Or promote an older commit again: a `stag_*` tag, then a new `prod_*` tag.
 
-  subgraph gh["GitHub"]
-    app["bagel<br/>app, CI, promotion"]
-    charts["bagel-helm-charts<br/>tagged chart releases"]
-    cfg["bagel-argo-configs<br/>each environment's values"]
-  end
-
-  ecr[("ECR<br/>sha-xxxxxxx, vX.Y.Z")]
-  argodev["ArgoCD on bagel-dev"]
-  argoprod["ArgoCD on bagel-prod"]
-
-  dev -->|"push to main"| app
-  dev -->|"tag stag_*, then prod_*"| app
-  app -->|"build, test, scan, push once"| ecr
-  app -->|"commit the image tag:<br/>dev on push, staging and production on tags"| cfg
-  charts --> argodev
-  charts --> argoprod
-  cfg -->|"automatic sync: dev, staging"| argodev
-  cfg -->|"manual sync: production"| argoprod
-```
-
-- **The same image all the way:** CI builds each commit once (`sha-<7 characters>`); promotion only writes that tag into the next environment's values. A `prod_*` tag also adds a release tag (`v1.0.0`) to the images in ECR.
-- **Guardrails on `prod_*`:** the commit must be on `main`, have a `stag_*` tag, and already be staging's image. Otherwise the workflow fails and nothing changes.
-- **Production syncs by hand:** ArgoCD shows production out of sync until a release manager syncs it. dev and staging sync on their own within a minute.
-- **Rollback:** `git revert` the deploy commit in bagel-argo-configs, then sync production. A new `prod_*` tag on an older commit works too.
-
-## Prerequisites
-
-- **Accounts:**
-  - an AWS account, with an IAM Identity Center (SSO) profile that can administer it, and at least 10 on-demand standard vCPUs of quota in `us-east-1` (8 for the nodes, plus room to replace one during an update);
-  - a Cloudflare account holding the domain's zone (the registrar's nameservers point at Cloudflare);
-  - a GitHub account holding the four repos.
-- **Cloudflare tokens,** both limited to the zone and to known addresses (Client IP Address Filtering):
-  - `bagel-terraform`, for this repo: Zone Settings, DNS, Cache Rules, Transform Rules and Zone WAF, all Edit;
-  - `bagel-external-dns`, for the clusters: DNS Edit only, usable only from the two clusters' NAT addresses.
-- **Tools:** Terraform 1.11 or later, AWS CLI v2, kubectl, Helm, `gh`, tflint, and jq (for the VPN client script).
-
-## Build it from scratch
-
-The layers run in this order. How to run any one layer is under [Run a layer](#run-a-layer); each layer's README lists what its `terraform.tfvars` needs.
-
-1. **`live/bootstrap`:** the state bucket. Its state stays local.
-2. **`live/global`:** ECR, the CI role (GitHub OIDC), the TLS certificate, and Cloudflare (settings, names, rules, the origin lock). Then:
-   - in the bagel repo, set the `AWS_ROLE_ARN` variable to the `ci_role_arn` output;
-   - in bagel-argo-configs, put the `origin_web_acl_arn` output into `values-staging.yaml` and `values-production.yaml` (`alb.ingress.kubernetes.io/wafv2-acl-arn`), before ArgoCD first deploys them.
-3. **dev:** `live/dev/network`, `live/dev/cluster`, `live/dev/platform`. Then:
-   - put the `bagel-external-dns` token into `bagel-dev/external-dns/cloudflare-token` in Secrets Manager, and add the dev NAT address (`nat_public_ip` of `dev/network`) to that token's IP filter;
-   - start ArgoCD: `kubectl apply -f argo/dev-root.yaml` from bagel-argo-configs. It installs the add-ons, the namespaces and the apps, in sync waves.
-4. **prod:** the same three layers under `live/prod`, the same two steps with `bagel-prod/...` and `argo/prod-root.yaml`.
-5. **The VPN:** `live/shared/vpn`, then `live/dev/vpn-link` and `live/prod/vpn-link`. Then:
-   - write each person's VPN profile: `scripts/vpn-client-config.sh <user>`;
-   - add the VPN's exit address (the hub's `nat_public_ip`) to both clusters' `admin_cidrs`, to `team_cidrs` in `live/global`, and to the `bagel-terraform` token's IP filter, and apply those layers again.
-6. **CI's access to the other repos:**
-   - give the bagel repo its `ARGO_CONFIGS_DEPLOY_KEY` secret: an SSH deploy key with write access to bagel-argo-configs;
-   - give bagel-argo-configs its `HELM_CHARTS_DEPLOY_KEY` secret: a read-only deploy key on bagel-helm-charts.
-
-   A push to `main` in bagel then builds the images and deploys them to dev.
-
-To take an environment down, see [Destroy an environment](#destroy-an-environment).
+Nothing is rebuilt along the way: production runs the exact image that dev and staging ran.
 
 **Cost while everything runs:** about $19 a day (about $570 a month) at `us-east-1` list prices, before data transfer and VPN connection hours ($0.05 an hour per connected person). Most of it is the two EKS control planes ($4.80), the four nodes ($4), three NAT gateways ($3.25), five ALBs ($2.70) and the VPN's subnet association ($2.40).
 
@@ -191,7 +99,7 @@ To take an environment down, see [Destroy an environment](#destroy-an-environmen
 - **The VPN** has one subnet association (one zone). Its CA and keys are generated by Terraform and kept in the encrypted state instead of a private CA. Revoking a person's access means uploading a revocation list.
 - **Internal names are public DNS:** `argocd-dev` and `argocd-prod` resolve for anyone, to private addresses only VPN users can reach.
 - **No central logs, metrics or alerts:** metrics-server only, and the EKS audit log kept 3 days.
-- **Manual steps:** the external-dns token goes into Secrets Manager by hand, and the Cloudflare tokens' IP filters list the NAT and VPN addresses, so a rebuild with new addresses means updating them. The web ACL's ARN is copied into two values files.
+- **Manual steps:** the external-dns token goes into Secrets Manager by hand, and the Cloudflare tokens' IP filters list the NAT and VPN addresses, so a rebuild with new addresses means updating them. The web ACL's ARN is copied into two values files. Local ArgoCD passwords (`scripts/argocd-account-password.sh`) and Omer's first AWS password (in the Identity Center console) are set outside Terraform, so they never enter its state.
 - **The `prod_*` tag rule** (only release managers may push such tags) needs a GitHub ruleset, which private repos on the free plan don't have. Until then, the workflow's guardrails are the only check.
 
 ## Why plain Terraform, not Terragrunt
@@ -218,8 +126,15 @@ One folder per layer under `live/`, each with its own state, applied in this ord
 | 6 | [`live/prod/network`](live/prod/network/), [`cluster`](live/prod/cluster/), [`platform`](live/prod/platform/) | The same for production: VPC `10.20.0.0/16`, cluster `bagel-prod` on 2 on-demand nodes, production's secrets and ArgoCD | `prod/<layer>/terraform.tfstate` |
 | 7 | [`live/shared/vpn`](live/shared/vpn/) | The team VPN: a small hub VPC with an AWS Client VPN endpoint (mutual TLS, one certificate per person) and the NAT gateway VPN users leave through | `shared/vpn/terraform.tfstate` |
 | 8 | [`live/dev/vpn-link`](live/dev/vpn-link/), [`live/prod/vpn-link`](live/prod/vpn-link/) | Each environment's link to the VPN: peering, routes, and the internal ALB's security group (ArgoCD's UI). dev's also allowlists the VPN's exit address for dev and staging | `<env>/vpn-link/terraform.tfstate` |
+| 9 | [`live/shared/omer-access`](live/shared/omer-access/) | Omer's access for the review: his IAM Identity Center user, a read-only permission set (no secret values, no Terraform state), and read access to both clusters | `shared/omer-access/terraform.tfstate` |
 
 Each layer has its own state, so a change in one can't touch another, and a plan shows only what that layer owns.
+
+A few steps between layers are done once, by hand:
+- **After `global`:** set the bagel repo's `AWS_ROLE_ARN` variable to the `ci_role_arn` output, and put the `origin_web_acl_arn` output into `values-staging.yaml` and `values-production.yaml` in bagel-argo-configs (`alb.ingress.kubernetes.io/wafv2-acl-arn`).
+- **After each `platform`:** put the `bagel-external-dns` Cloudflare token into `<cluster>/external-dns/cloudflare-token` in Secrets Manager, add the cluster's NAT address to that token's IP filter, and start ArgoCD with `kubectl apply -f argo/<dev|prod>-root.yaml` from bagel-argo-configs.
+- **After `shared/vpn`:** write each person's VPN profile with `scripts/vpn-client-config.sh <user>`, and add the VPN's exit address to both clusters' `admin_cidrs`, to `team_cidrs` in `global`, and to the `bagel-terraform` token's IP filter.
+- **For CI:** the bagel repo needs the secret `ARGO_CONFIGS_DEPLOY_KEY` (a deploy key with write access to bagel-argo-configs), and bagel-argo-configs needs `HELM_CHARTS_DEPLOY_KEY` (a read-only deploy key on bagel-helm-charts).
 
 ## Modules
 
@@ -250,7 +165,7 @@ Environment layers call shared modules from `modules/`, so dev and prod are buil
 
 ## Run a layer
 
-Requires Terraform 1.11 or later, the AWS CLI v2 with an SSO profile, and [tflint](https://github.com/terraform-linters/tflint).
+Requires an AWS account with an IAM Identity Center (SSO) profile that can administer it and at least 10 on-demand standard vCPUs of quota in `us-east-1`; a Cloudflare account holding the zone, with two tokens limited to the zone and to known addresses: `bagel-terraform` (rights in [`live/global`'s README](live/global/README.md)) and `bagel-external-dns` (DNS Edit only, for the clusters); and Terraform 1.11 or later, the AWS CLI v2, kubectl, Helm, `gh`, jq and [tflint](https://github.com/terraform-linters/tflint).
 
 ```sh
 aws sso login --profile <profile>
@@ -277,7 +192,7 @@ terraform apply tfplan
 scripts/destroy-env.sh dev     # or prod
 ```
 
-The order matters. The script first deletes everything that owns an Ingress (the bagel apps and ArgoCD's UI), while the Load Balancer Controller and external-dns still run, so they remove the ALBs, their target groups and the DNS records. It waits for all of the environment's ALBs to be gone (dev has three: dev's, staging's and ArgoCD's; prod has two), then runs `terraform destroy` on `vpn-link`, `platform`, `cluster` and `network`. It asks you to type the cluster name first. The VPN itself (`live/shared/vpn`) serves both environments and is destroyed on its own, after both `vpn-link` layers.
+The order matters. The script first deletes everything that owns an Ingress (the bagel apps and ArgoCD's UI), while the Load Balancer Controller and external-dns still run, so they remove the ALBs, their target groups and the DNS records. It waits for all of the environment's ALBs to be gone (dev has three: dev's, staging's and ArgoCD's; prod has two), then runs `terraform destroy` on `vpn-link`, `platform`, `cluster` and `network`. It asks you to type the cluster name first. The VPN itself (`live/shared/vpn`) serves both environments and is destroyed on its own, after both `vpn-link` layers. `live/shared/omer-access` goes first, before either cluster: its access entries live in both.
 
 ## Checks
 

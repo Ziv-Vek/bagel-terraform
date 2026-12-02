@@ -9,6 +9,6 @@ The production environment: the same modules as [`live/dev`](../dev/), applied i
 | Nodes | 2 on-demand `t3.medium`, one per zone | 2 on-demand `t3.medium`, one per zone | The same size today; production's are its own, so they can grow without touching dev. |
 | Environments | `dev`, `staging` | `production` | |
 | Secret readers | `dev/*`, `staging/*`, `bagel-dev/external-dns/*` | `production/*`, `bagel-prod/external-dns/*` | Each namespace reads only its own environment's secrets. |
-| ArgoCD accounts | `developer`: can sync `bagel-dev` and `bagel-staging` | `developer`: read-only; `release-manager`: can sync `bagel-production` | Production changes only when a release manager syncs it. |
+| ArgoCD accounts | `developer` and `omer`: can sync `bagel-dev` and `bagel-staging` | `developer`: read-only; `release-manager` and `omer`: can sync `bagel-production` | Production changes only when a release manager syncs it. Omer, who reviews the project, gets the same rights to try the flow. |
 
 The root Application is `argo/prod-root.yaml` in [bagel-argo-configs](https://github.com/Ziv-Vek/bagel-argo-configs); `bagel-production` syncs by hand.

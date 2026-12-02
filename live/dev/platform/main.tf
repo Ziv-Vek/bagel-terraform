@@ -35,12 +35,14 @@ module "argocd" {
   github_owner  = "Ziv-Vek"
   repositories  = ["bagel-argo-configs", "bagel-helm-charts"]
 
-  # On the dev cluster, developers can sync dev and staging. Everyone else reads only.
-  local_accounts  = ["developer"]
+  # On the dev cluster, developers can sync dev and staging, and so can Omer, who reviews the project.
+  # Everyone else reads only.
+  local_accounts  = ["developer", "omer"]
   rbac_policy_csv = <<-EOT
     p, role:developer, applications, sync, default/bagel-dev, allow
     p, role:developer, applications, sync, default/bagel-staging, allow
     g, developer, role:developer
+    g, omer, role:developer
   EOT
 
   # The UI goes on an internal ALB that only VPN users reach. Its security group comes from dev/vpn-link.

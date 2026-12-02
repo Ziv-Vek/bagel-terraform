@@ -34,11 +34,13 @@ module "argocd" {
   github_owner  = "Ziv-Vek"
   repositories  = ["bagel-argo-configs", "bagel-helm-charts"]
 
-  # On the prod cluster, only the release manager can sync production. Everyone else reads only.
-  local_accounts  = ["developer", "release-manager"]
+  # On the prod cluster, only the release manager can sync production, and Omer, who reviews the
+  # project. Everyone else reads only.
+  local_accounts  = ["developer", "release-manager", "omer"]
   rbac_policy_csv = <<-EOT
     p, role:release-manager, applications, sync, default/bagel-production, allow
     g, release-manager, role:release-manager
+    g, omer, role:release-manager
   EOT
 
   # The UI goes on an internal ALB that only VPN users reach. Its security group comes from prod/vpn-link.
