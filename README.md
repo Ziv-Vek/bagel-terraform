@@ -25,6 +25,10 @@ Bagel Angle is a one-page bagel shop site (nginx) with a small API (FastAPI), de
 
 ## Architecture
 
+![Bagel Angle's architecture: who reaches what, and who changes what](docs/architecture.png)
+
+The picture is rendered from [docs/architecture.html](docs/architecture.html), its editable source; open that file in a browser to view it.
+
 **Who reaches what:**
 
 ```mermaid
