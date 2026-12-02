@@ -1,6 +1,6 @@
 # Bagel Angle: infrastructure
 
-Bagel Angle is a one-page bagel shop site (nginx) with a small API (FastAPI), deployed to two EKS clusters through GitOps. This repo builds everything it runs on, in AWS and Cloudflare, with Terraform. **Start here:** this README covers the whole project; each repo's own README goes into its part.
+Bagel Angle is a one-page bagel shop site (nginx) which I set up for the purpose of having something to work with on the backed. It has a small API (FastAPI) for demonstration purposes, deployed to two EKS clusters through GitOps. This repo builds everything it runs on, in AWS and Cloudflare, with Terraform. **Start here:** this README covers the whole project; each repo's own README goes into its part.
 
 | Environment | Address | Who can reach it | Runs on |
 |---|---|---|---|
@@ -11,10 +11,12 @@ Bagel Angle is a one-page bagel shop site (nginx) with a small API (FastAPI), de
 
 ## For Omer
 
-Omer, everything in this README is running, and you're welcome to poke at all of it. You'll get by email:
+Hi, everything in this README is running, and you're welcome to poke at all of it. You'll get by email:
 - your AWS sign-in: the address, your user name `omer` and a one-time password;
 - your ArgoCD password, for the user `omer` on both ArgoCD UIs;
 - your VPN profile, `omer.ovpn`, with your own certificate. Keep it to yourself.
+I will keep everything running, and tear things down only after the interview, so you can examine things freely.
+I provided you with the permissions you need, but if for some reason you are missing anything - please don't hesitate, and let me know and I'll quickly resolve it.
 
 **What you need:**
 - **The [AWS VPN Client](https://aws.amazon.com/vpn/client-vpn-download/)**, or any OpenVPN client. Add `omer.ovpn` as a profile (File > Manage profiles > Add profile) and connect. Staging, dev and the ArgoCD UIs in the table above answer only over the VPN; production is public. It's a full tunnel, so all your traffic goes through AWS while you're connected: disconnect when you're done.
@@ -27,6 +29,19 @@ Omer, everything in this README is running, and you're welcome to poke at all of
   aws eks update-kubeconfig --profile bagel --region us-east-1 --name bagel-prod
   ```
 - **Optional, git and Docker with Compose** (such as Docker Desktop), to run the app locally: `docker compose up --build` in the bagel repo, then http://localhost:8080.
+
+**Where things are:**
+
+| What | URL | You need |
+|---|---|---|
+| AWS sign-in | https://d-9066664827.awsapps.com/start | your user `omer` and the authenticator app |
+| The site: production | https://bagelangle.com (also https://www.bagelangle.com) | nothing, it's public |
+| The site: staging | https://staging.bagelangle.com | the VPN |
+| The site: dev | https://dev.bagelangle.com | the VPN |
+| ArgoCD on the dev cluster (dev and staging) | https://argocd-dev.bagelangle.com | the VPN, user `omer` |
+| ArgoCD on the prod cluster (production) | https://argocd-prod.bagelangle.com | the VPN, user `omer` |
+
+Add `/api/version` to any of the sites to see which commit it runs.
 
 **In ArgoCD** you can sync `bagel-dev` and `bagel-staging` on the dev cluster, and `bagel-production` on the prod cluster, so you can try production's manual sync yourself. Everything else is read-only.
 
@@ -53,16 +68,14 @@ The picture is rendered from [docs/architecture.html](docs/architecture.html), i
 **How a change gets to production:**
 
 1. **dev:** a push to `main` runs CI in the bagel repo: test, build each image once, scan it with Trivy, push it to ECR as `sha-<7 characters>`. CI writes that tag into dev's values in bagel-argo-configs, and ArgoCD deploys it.
-2. **staging:** a `stag_*` tag on the commit writes the same image tag into staging's values, and ArgoCD deploys it.
+2. **staging:** a `stag_*` tag (e.g. `stag_2026-12-25`) on the commit writes the same image tag into staging's values, and ArgoCD deploys it.
 3. **production:** a `prod_<version>` tag (e.g. `prod_1.0.1`) first checks that the commit is on `main`, has a `stag_*` tag and is what staging runs, and stops if not. It then adds `v<version>` to the images in ECR and writes the image tag into production's values.
 4. **Manual sync:** ArgoCD shows production as out of sync until the release manager syncs it. dev and staging sync on their own within about a minute (ArgoCD polls Git every 60 seconds).
 5. **Rollback:** `git revert` the deploy commit in bagel-argo-configs, then sync production. Or promote an older commit again: a `stag_*` tag, then a new `prod_*` tag.
 
 Nothing is rebuilt along the way: production runs the exact image that dev and staging ran.
 
-**Cost while everything runs:** about $19 a day (about $570 a month) at `us-east-1` list prices, before data transfer and VPN connection hours ($0.05 an hour per connected person). Most of it is the two EKS control planes ($4.80), the four nodes ($4), three NAT gateways ($3.25), five ALBs ($2.70) and the VPN's subnet association ($2.40).
-
-## Design decisions
+## Key design decisions
 
 | Area | Choice | Why |
 |---|---|---|
@@ -74,14 +87,21 @@ Nothing is rebuilt along the way: production runs the exact image that dev and s
 | DNS | external-dns keeps `origin-*` names pointing at the ALBs; Terraform owns the public names, which point at the origins | Recreating an ALB changes nothing in Terraform or Cloudflare. Each record has exactly one owner. |
 | TLS | Cloudflare's edge certificate for visitors; an ACM wildcard certificate on the ALBs; Cloudflare in Full (strict) mode; HTTP redirects to HTTPS | Encrypted and authenticated on both hops. ACM renews by itself through the DNS record Terraform keeps. |
 | Edge | Production and staging go through Cloudflare (cache, TLS, WAF). Their ALBs accept only Cloudflare's addresses, and an AWS WAF accepts only requests carrying a secret header that our zone adds | Staging is served exactly the way production is. The secret header also stops anyone from reaching the ALBs through their own Cloudflare account. |
-| Non-production access | dev: an allowlist on its ALB. staging: a Cloudflare rule allowing only the team's addresses. ArgoCD UIs: internal ALBs reachable only over the VPN | Development environments are never public. |
+| Non-production access | dev: an allowlist on its ALB. staging: a Cloudflare rule allowing only the team's addresses. ArgoCD UIs: internal ALBs reachable only over the VPN | To secure development environments. |
 | VPN | AWS Client VPN in a hub VPC peered to each environment's VPC; certificates per person (mutual TLS); full tunnel through one NAT gateway | One fixed exit address the allowlists can name. The environments stay unpeered with each other. |
 | Secrets | Secrets Manager and External Secrets. One SecretStore per namespace, each assuming a role that can read only its environment's path. Secrets are mounted as files. Terraform writes the demo secret with a write-only argument | A namespace can't read another environment's secrets. A rotated secret reaches running pods without a restart. The value never enters Terraform's state. |
 | GitOps | App of apps: one root per cluster, one Application per add-on, namespace and app, ordered by sync waves. dev and staging sync automatically; production by hand. ArgoCD RBAC lets developers sync dev and staging, and release managers production | Everything in the clusters is in Git and reviewed. Production changes only when someone decides it should. |
 | CI/CD | GitHub Actions with OIDC (no stored AWS keys), immutable ECR tags, pinned actions; promotion by Git tags (`stag_*`, `prod_*`) with guardrails | One build per commit, the same image in every environment, and a promotion that can't skip staging. |
 | Charts | One generic chart (`web-app`) with a values schema, used twice by the `bagel` umbrella; staging and production pin a chart release, dev follows `main` | Nothing app-specific is hardcoded. A chart change reaches dev first, then moves to the others deliberately. |
 | Pod security | Pod Security `restricted` enforced in staging and production (`baseline` enforced in dev, with `restricted` warnings and audit); non-root, read-only root filesystem, no capabilities; default-deny network policies | Containers run with the least they need. Pods accept traffic only from the ALB, plus the load-test pods in dev and staging. |
-| Sizing | Requests, limits and HPA targets measured with a [k6 load test](https://github.com/Ziv-Vek/bagel/blob/main/docs/load-test.md); the HPA targets an absolute CPU per pod | Measured, not guessed. Requests fit normal traffic; the HPA adds pods well before one saturates. |
+| Nodes | 2 on-demand `t3.medium` per cluster, one per zone; VPC CNI prefix delegation | Sized from the traffic assumption, what the add-ons need, and the [load test](https://github.com/Ziv-Vek/bagel/blob/main/docs/load-test.md). On-demand: no Spot interruptions. Prefix delegation lifts `t3.medium`'s low pod limit. |
+| CPU | A request, no limit | The request is the load test's steady use + 25% (at least 10m). Without a limit, a pod uses idle CPU instead of being throttled; on a busy node, CPU is shared in proportion to the requests. |
+| Memory | Request = limit | The load test's peak × 1.5. Memory can't be shared like CPU, so the node never promises more than it has: a pod that outgrows it is restarted, and its neighbours aren't touched. |
+| Autoscaling | HPA on CPU per pod, targeting 70% of what one pod sustained in the load test. Scales up fast (at once, doubling every 15 s), down slowly (after 5 minutes, at most half the pods a minute) | Catches a spike right away, and doesn't flap when it passes. |
+| Availability | At least 2 pods per app in staging and production, spread across zones; a PodDisruptionBudget of one pod | A node, a zone or a rollout takes down at most one pod. |
+| Rollouts | Rolling updates that add the new pod before removing an old one (`maxUnavailable: 0`); a 10 s pause before a pod stops, matching the ALB's deregistration delay | Deploys and scale-downs drop no requests. |
+| Namespace guardrails | A ResourceQuota and default requests (LimitRange) in each namespace | dev can't starve staging on their shared cluster, and a pod without requests still gets sensible ones. |
+| Image scanning | Trivy fails the build on fixable HIGH and CRITICAL vulnerabilities; base images pinned by digest | A vulnerable image never reaches ECR. It blocked one with an OpenSSL CVE before release 1.0.1. |
 
 ## Assumptions
 
@@ -96,21 +116,12 @@ Nothing is rebuilt along the way: production runs the exact image that dev and s
 - **One NAT gateway per VPC:** if its zone fails, pods in the other zone lose outbound internet access. The fix is a NAT gateway per zone, about $1 a day more each.
 - **Fixed node counts:** there's no Cluster Autoscaler or Karpenter, so the HPA can only use spare CPU on the existing nodes. Production's two nodes carry about six API pods at the scale-out point.
 - **dev and staging share a cluster:** an upgrade or an add-on problem there reaches both.
+- **Rolling updates, also in production:** blue/green or a canary (Argo Rollouts, with metric checks from Prometheus) was considered. This app keeps no state, its versions stay compatible with each other, and production already waits for a manual sync, so the extra parts aren't justified here. With real users, production would move to one of them.
 - **The VPN** has one subnet association (one zone). Its CA and keys are generated by Terraform and kept in the encrypted state instead of a private CA. Revoking a person's access means uploading a revocation list.
 - **Internal names are public DNS:** `argocd-dev` and `argocd-prod` resolve for anyone, to private addresses only VPN users can reach.
 - **No central logs, metrics or alerts:** metrics-server only, and the EKS audit log kept 3 days.
 - **Manual steps:** the external-dns token goes into Secrets Manager by hand, and the Cloudflare tokens' IP filters list the NAT and VPN addresses, so a rebuild with new addresses means updating them. The web ACL's ARN is copied into two values files. Local ArgoCD passwords (`scripts/argocd-account-password.sh`) and Omer's first AWS password (in the Identity Center console) are set outside Terraform, so they never enter its state.
 - **The `prod_*` tag rule** (only release managers may push such tags) needs a GitHub ruleset, which private repos on the free plan don't have. Until then, the workflow's guardrails are the only check.
-
-## Why plain Terraform, not Terragrunt
-
-The brief asks for Terragrunt; this project uses plain Terraform, as agreed with the recruiter beforehand. The layout gets what Terragrunt is usually brought in for:
-
-- **DRY:** the logic lives in shared modules, and each environment's folder only passes values.
-- **Separate state per layer:** each folder has its own state key; the shared backend settings are written once (`live/backend.hcl`).
-- **Explicit dependencies:** a layer reads the previous one's outputs through `terraform_remote_state`.
-
-Each `live/<env>/<layer>/` folder maps one-to-one to a Terragrunt unit, so moving to Terragrunt later would mean adding a small `terragrunt.hcl` per folder, without touching the modules.
 
 ## Layers
 
