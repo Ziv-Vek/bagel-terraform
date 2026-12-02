@@ -123,6 +123,13 @@ Nothing is rebuilt along the way: production runs the exact image that dev and s
 - **Manual steps:** the external-dns token goes into Secrets Manager by hand, and the Cloudflare tokens' IP filters list the NAT and VPN addresses, so a rebuild with new addresses means updating them. The web ACL's ARN is copied into two values files. Local ArgoCD passwords (`scripts/argocd-account-password.sh`) and Omer's first AWS password (in the Identity Center console) are set outside Terraform, so they never enter its state.
 - **The `prod_*` tag rule** (only release managers may push such tags) needs a GitHub ruleset, which private repos on the free plan don't have. Until then, the workflow's guardrails are the only check.
 
+## Plain Terraform instead of Terragrunt
+
+I used Terraform (following our conversation). The layout still gives:
+- **DRY:** the logic lives in shared modules; each environment's folder only passes its values.
+- **Separate state per layer:** each folder has its own state key, and the shared backend settings are written once (`live/backend.hcl`).
+- **Explicit dependencies:** a layer reads the previous one's outputs through `terraform_remote_state`.
+
 ## Layers
 
 One folder per layer under `live/`, each with its own state, applied in this order:
