@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bagel Angle: system architecture</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1c2230; --muted: #596273; --stroke: #8a93a3; --faint: #cdd2db;
+    --box: #ffffff; --aws-fill: #f7f8fa; --vpc-fill: #eef1f5; --ns-fill: #f3f5f8;
+    --cf: #e2711d; --cf-fill: #fff5ec;
+    --vis: #2459d6; --team: #0b8457; --vpn: #7a3fe0; --accent: #2459d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161b; --fg: #e6e8ee; --muted: #a3abba; --stroke: #6c7588; --faint: #3a404d;
+      --box: #1c1f26; --aws-fill: #181b21; --vpc-fill: #20242c; --ns-fill: #262b34;
+      --cf: #f0883e; --cf-fill: #261d15;
+      --vis: #78a6ff; --team: #3cc98f; --vpn: #ad8cfb; --accent: #78a6ff;
+    }
+  }
+  html { background: var(--bg); color: var(--fg); }
+  body {
+    margin: 0 auto; max-width: 1360px; padding: 32px 24px 48px;
+    font: 15px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  h1 { font-size: 26px; margin: 0 0 8px; }
+  .lead { max-width: 78ch; margin: 0 0 8px; color: var(--muted); }
+  figure { margin: 36px 0 0; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  svg { display: block; width: 100%; height: auto; }
+  figcaption { max-width: 80ch; margin-top: 12px; color: var(--muted); }
+
+  svg text { fill: var(--fg); font-size: 11.5px; }
+  svg .tb { font-weight: 600; font-size: 12px; }
+  svg .th { font-weight: 600; font-size: 13px; }
+  svg .ts { fill: var(--muted); font-size: 11px; }
+  svg .mid { text-anchor: middle; }
+  svg .end { text-anchor: end; }
+  svg .halo { paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+
+  .aws { fill: var(--aws-fill); stroke: var(--stroke); }
+  .vpc { fill: var(--vpc-fill); stroke: var(--stroke); }
+  .region { fill: none; stroke: var(--stroke); stroke-dasharray: 4 4; }
+  .cluster, .box, .pod { fill: var(--box); stroke: var(--stroke); }
+  .ns { fill: var(--ns-fill); stroke: var(--faint); }
+  .actor { fill: var(--box); stroke: var(--fg); stroke-width: 1.5; }
+  .cf { fill: var(--cf-fill); stroke: var(--cf); stroke-width: 1.5; }
+  .cfb { fill: var(--box); stroke: var(--cf); }
+
+  .l { fill: none; stroke-width: 2; }
+  .l-vis { stroke: var(--vis); }
+  .l-team { stroke: var(--team); }
+  .l-vpn { stroke: var(--vpn); }
+  .l-n { stroke: var(--stroke); stroke-width: 1.5; }
+  .l-acc { stroke: var(--accent); }
+  .ah-vis { fill: var(--vis); }
+  .ah-team { fill: var(--team); }
+  .ah-vpn { fill: var(--vpn); }
+  .ah-n { fill: var(--stroke); }
+  .ah-acc { fill: var(--accent); }
+  .dot-vpn { fill: var(--vpn); }
+</style>
+</head>
+<body>
+
+<h1>Bagel Angle: system architecture</h1>
+<p class="lead">Two EKS clusters in one AWS account: <b>bagel-prod</b> runs production, <b>bagel-dev</b> runs dev and staging. Cloudflare fronts the public names, a Client VPN gives the team private access, and ArgoCD deploys from Git.</p>
+
+<figure>
+<h2>Who reaches what</h2>
+<svg viewBox="0 0 1320 840" role="img" aria-label="Visitors reach production only through Cloudflare, which adds a secret header that the production ALB's WAF requires. The team reaches staging through Cloudflare, allowed by a firewall rule, and dev straight at its ALB, which accepts only allowlisted addresses. Over the VPN, the team reaches the ArgoCD UIs on internal ALBs through a hub VPC that is peered with dev and with prod, which are not connected to each other.">
+  <defs>
+    <marker id="f1-vis" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" class="ah-vis"/></marker>
+    <marker id="f1-team" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" class="ah-team"/></marker>
+    <marker id="f1-vpn" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" class="ah-vpn"/></marker>
+  </defs>
+
+  <!-- People -->
+  <rect class="actor" x="16" y="160" width="150" height="60" rx="12"/>
+  <text class="tb mid" x="91" y="185">Visitors</text>
+  <text class="ts mid" x="91" y="204">bagelangle.com, www</text>
+
+  <rect class="actor" x="16" y="438" width="150" height="76" rx="12"/>
+  <text class="tb mid" x="91" y="460">Team</text>
+  <text class="ts mid" x="91" y="478">allowlisted address:</text>
+  <text class="ts mid" x="91" y="495">home, or the VPN exit</text>
+
+  <rect class="actor" x="16" y="684" width="150" height="60" rx="12"/>
+  <text class="tb mid" x="91" y="709">Team on the VPN</text>
+  <text class="ts mid" x="91" y="728">OpenVPN, own certificate</text>
+
+  <!-- Cloudflare -->
+  <rect class="cf" x="196" y="56" width="240" height="430" rx="10"/>
+  <text class="th" x="212" y="80">Cloudflare</text>
+  <text class="ts" x="212" y="98">zone bagelangle.com</text>
+
+  <rect class="cfb" x="212" y="138" width="208" height="104" rx="6"/>
+  <text class="tb mid" x="316" y="162">bagelangle.com, www</text>
+  <text class="mid" x="316" y="181">proxied → origin-prod</text>
+  <text class="mid" x="316" y="199">TLS Full (strict), cache</text>
+  <text class="mid" x="316" y="217">adds X-Origin-Verify</text>
+
+  <rect class="cfb" x="212" y="270" width="208" height="70" rx="6"/>
+  <text class="tb mid" x="316" y="293">DNS only, not proxied</text>
+  <text class="mid" x="316" y="311">dev → origin-dev</text>
+  <text class="mid" x="316" y="328">argocd-* → private addresses</text>
+
+  <rect class="cfb" x="212" y="368" width="208" height="104" rx="6"/>
+  <text class="tb mid" x="316" y="392">staging</text>
+  <text class="mid" x="316" y="411">proxied → origin-staging</text>
+  <text class="mid" x="316" y="429">firewall: team only, else 403</text>
+  <text class="mid" x="316" y="447">adds X-Origin-Verify</text>
+
+  <!-- AWS -->
+  <rect class="aws" x="466" y="20" width="838" height="800" rx="10"/>
+  <text class="th" x="480" y="42">AWS, us-east-1</text>
+
+  <!-- prod VPC -->
+  <rect class="vpc" x="486" y="56" width="766" height="214" rx="8"/>
+  <text class="th" x="500" y="78">prod VPC 10.20.0.0/16</text>
+  <text class="ts end" x="1238" y="78">two availability zones</text>
+  <rect class="region" x="500" y="92" width="208" height="166" rx="6"/>
+  <text class="ts" x="512" y="110">public subnets</text>
+  <rect class="region" x="722" y="92" width="516" height="166" rx="6"/>
+  <text class="ts" x="734" y="110">private subnets</text>
+
+  <rect class="box" x="512" y="144" width="184" height="92" rx="6"/>
+  <text class="tb mid" x="604" y="164">ALB bagel-prod-public</text>
+  <text class="mid" x="604" y="182">SG: Cloudflare ranges only</text>
+  <text class="mid" x="604" y="199">WAF: needs X-Origin-Verify</text>
+  <text class="mid" x="604" y="216">/api → api, rest → web</text>
+
+  <rect class="cluster" x="734" y="122" width="346" height="124" rx="6"/>
+  <text class="tb" x="746" y="140">EKS bagel-prod, 2 × t3.medium</text>
+  <rect class="ns" x="746" y="154" width="216" height="72" rx="5"/>
+  <text class="ts mid" x="854" y="170">namespace production</text>
+  <rect class="pod" x="756" y="180" width="96" height="34" rx="4"/>
+  <text class="mid" x="804" y="201">web pods</text>
+  <rect class="pod" x="860" y="180" width="96" height="34" rx="4"/>
+  <text class="mid" x="908" y="201">api pods</text>
+  <rect class="ns" x="974" y="154" width="94" height="72" rx="5"/>
+  <text class="ts mid" x="1021" y="170">argocd</text>
+  <rect class="pod" x="982" y="180" width="78" height="34" rx="4"/>
+  <text class="mid" x="1021" y="201">ArgoCD UI</text>
+
+  <rect class="box" x="1094" y="162" width="136" height="56" rx="6"/>
+  <text class="tb mid" x="1162" y="186">internal ALB</text>
+  <text class="ts mid" x="1162" y="204">argocd-prod-internal</text>
+
+  <text class="ts end" x="1238" y="284">no peering between dev and prod</text>
+
+  <!-- dev VPC -->
+  <rect class="vpc" x="486" y="290" width="766" height="314" rx="8"/>
+  <text class="th" x="500" y="312">dev VPC 10.10.0.0/16</text>
+  <text class="ts end" x="1238" y="312">two availability zones</text>
+  <rect class="region" x="500" y="326" width="208" height="264" rx="6"/>
+  <text class="ts" x="512" y="344">public subnets</text>
+  <rect class="region" x="722" y="326" width="516" height="264" rx="6"/>
+  <text class="ts" x="734" y="344">private subnets</text>
+
+  <rect class="box" x="512" y="374" width="184" height="92" rx="6"/>
+  <text class="tb mid" x="604" y="394">ALB bagel-staging-public</text>
+  <text class="mid" x="604" y="412">SG: Cloudflare ranges only</text>
+  <text class="mid" x="604" y="429">WAF: needs X-Origin-Verify</text>
+  <text class="mid" x="604" y="446">/api → api, rest → web</text>
+
+  <rect class="box" x="512" y="494" width="184" height="74" rx="6"/>
+  <text class="tb mid" x="604" y="514">ALB bagel-dev-public</text>
+  <text class="mid" x="604" y="532">SG: allowlisted addresses</text>
+  <text class="mid" x="604" y="550">/api → api, rest → web</text>
+
+  <rect class="cluster" x="734" y="356" width="346" height="224" rx="6"/>
+  <text class="tb" x="746" y="374">EKS bagel-dev, 2 × t3.medium</text>
+  <rect class="ns" x="746" y="384" width="216" height="72" rx="5"/>
+  <text class="ts mid" x="854" y="400">namespace staging</text>
+  <rect class="pod" x="756" y="408" width="96" height="34" rx="4"/>
+  <text class="mid" x="804" y="429">web pods</text>
+  <rect class="pod" x="860" y="408" width="96" height="34" rx="4"/>
+  <text class="mid" x="908" y="429">api pods</text>
+  <rect class="ns" x="746" y="495" width="216" height="72" rx="5"/>
+  <text class="ts mid" x="854" y="511">namespace dev</text>
+  <rect class="pod" x="756" y="519" width="96" height="34" rx="4"/>
+  <text class="mid" x="804" y="540">web pods</text>
+  <rect class="pod" x="860" y="519" width="96" height="34" rx="4"/>
+  <text class="mid" x="908" y="540">api pods</text>
+  <rect class="ns" x="974" y="384" width="94" height="183" rx="5"/>
+  <text class="ts mid" x="1021" y="400">argocd</text>
+  <rect class="pod" x="982" y="459" width="78" height="34" rx="4"/>
+  <text class="mid" x="1021" y="480">ArgoCD UI</text>
+
+  <rect class="box" x="1094" y="448" width="136" height="56" rx="6"/>
+  <text class="tb mid" x="1162" y="472">internal ALB</text>
+  <text class="ts mid" x="1162" y="490">argocd-dev-internal</text>
+
+  <!-- VPN hub VPC -->
+  <rect class="vpc" x="486" y="624" width="766" height="176" rx="8"/>
+  <text class="th" x="500" y="646">VPN hub VPC 10.30.0.0/16</text>
+
+  <rect class="box" x="512" y="666" width="230" height="96" rx="6"/>
+  <text class="tb mid" x="627" y="690">Client VPN endpoint</text>
+  <text class="mid" x="627" y="708">mutual TLS, one cert per person</text>
+  <text class="mid" x="627" y="726">clients 10.100.0.0/22</text>
+  <text class="mid" x="627" y="744">full tunnel</text>
+
+  <rect class="box" x="790" y="666" width="230" height="66" rx="6"/>
+  <text class="tb mid" x="905" y="688">NAT gateway</text>
+  <text class="mid" x="905" y="705">the VPN's exit address,</text>
+  <text class="mid" x="905" y="722">allowlisted for dev and staging</text>
+
+  <rect class="box" x="1094" y="726" width="136" height="52" rx="6"/>
+  <text class="tb mid" x="1162" y="748">VPC peering</text>
+  <text class="ts mid" x="1162" y="766">to dev and to prod</text>
+
+  <!-- Visitors' path -->
+  <path class="l l-vis" d="M166,190 H212" marker-end="url(#f1-vis)"/>
+  <path class="l l-vis" d="M420,190 H512" marker-end="url(#f1-vis)"/>
+  <path class="l l-vis" d="M696,190 H746" marker-end="url(#f1-vis)"/>
+  <text class="ts mid halo" x="466" y="182">HTTPS + header</text>
+
+  <!-- Team's paths -->
+  <path class="l l-team" d="M166,458 H184 V420 H212" marker-end="url(#f1-team)"/>
+  <path class="l l-team" d="M420,420 H512" marker-end="url(#f1-team)"/>
+  <path class="l l-team" d="M696,420 H746" marker-end="url(#f1-team)"/>
+  <text class="ts mid halo" x="466" y="412">HTTPS + header</text>
+  <path class="l l-team" d="M166,494 H184 V531 H512" marker-end="url(#f1-team)"/>
+  <path class="l l-team" d="M696,531 H746" marker-end="url(#f1-team)"/>
+  <text class="ts mid halo" x="340" y="523">dev.bagelangle.com, DNS only</text>
+
+  <!-- VPN paths -->
+  <path class="l l-vpn" d="M166,714 H512" marker-end="url(#f1-vpn)"/>
+  <text class="ts mid halo" x="330" y="706">OpenVPN with a client certificate</text>
+  <path class="l l-vpn" d="M742,699 H790" marker-end="url(#f1-vpn)"/>
+  <text class="ts mid halo" x="766" y="691">internet</text>
+  <path class="l l-vpn" d="M742,752 H1094" marker-end="url(#f1-vpn)"/>
+  <text class="ts mid halo" x="918" y="746">10.10.0.0/16, 10.20.0.0/16</text>
+  <path class="l l-vpn" d="M1230,752 H1278 V190 H1230" marker-end="url(#f1-vpn)"/>
+  <path class="l l-vpn" d="M1278,476 H1230" marker-end="url(#f1-vpn)"/>
+  <circle class="dot-vpn" cx="1278" cy="476" r="3.5"/>
+  <path class="l l-vpn" d="M1094,190 H1068" marker-end="url(#f1-vpn)"/>
+  <path class="l l-vpn" d="M1094,476 H1068" marker-end="url(#f1-vpn)"/>
+
+  <!-- Legend -->
+  <path class="l l-vis" d="M16,776 H44"/>
+  <text x="52" y="780">visitors</text>
+  <path class="l l-team" d="M16,796 H44"/>
+  <text x="52" y="800">team, from an allowlisted address</text>
+  <path class="l l-vpn" d="M16,816 H44"/>
+  <text x="52" y="820">team on the VPN</text>
+</svg>
+<figcaption>Production and staging are reached only through Cloudflare: their ALBs accept only Cloudflare's address ranges, and an AWS WAF drops any request without the secret <code>X-Origin-Verify</code> header that only this zone adds. A Cloudflare firewall rule keeps staging to the team. dev isn't proxied; its ALB accepts only allowlisted addresses. The ArgoCD UIs sit on internal ALBs, reached over the VPN: the hub VPC is peered with dev and with prod, and dev and prod have no route to each other. Each ALB terminates TLS with the ACM certificate for <code>bagelangle.com</code> and <code>*.bagelangle.com</code>; web is nginx, api is FastAPI.</figcaption>
+</figure>
+
+<figure>
+<h2>Who changes what</h2>
+<svg viewBox="0 0 1320 600" role="img" aria-label="Each object has one owner. An operator runs Terraform, which owns the AWS and Cloudflare foundation and installs ArgoCD. Pushes and tags run GitHub Actions, which own the images in ECR and the deploy commits in bagel-argo-configs. Those commits start ArgoCD, which owns every other Kubernetes object. The Ingresses and ExternalSecrets it applies start the controllers, which own the ALBs, the origin DNS records and the Kubernetes Secrets.">
+  <defs>
+    <marker id="f2-n" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" class="ah-n"/></marker>
+    <marker id="f2-acc" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" class="ah-acc"/></marker>
+  </defs>
+
+  <text class="th" x="16" y="30">What starts it</text>
+  <text class="th" x="330" y="30">Who applies it</text>
+  <text class="th" x="694" y="30">What it owns: nothing else changes these</text>
+
+  <!-- Terraform -->
+  <rect class="box" x="16" y="48" width="270" height="112" rx="6"/>
+  <text class="tb" x="30" y="74">Operator, locally</text>
+  <text x="30" y="94">terraform apply, one layer at a time</text>
+  <text x="30" y="112">code: bagel-terraform</text>
+  <text x="30" y="130">state: S3, with a lock file</text>
+
+  <rect class="box" x="330" y="48" width="320" height="112" rx="6"/>
+  <text class="tb" x="344" y="74">Terraform</text>
+  <text x="344" y="94">AWS: an SSO profile</text>
+  <text x="344" y="112">Cloudflare: a token limited to the zone</text>
+  <text x="344" y="130">and to known addresses</text>
+
+  <rect class="box" x="694" y="48" width="610" height="112" rx="6"/>
+  <text class="tb" x="708" y="74">AWS</text>
+  <text x="816"y="74">VPCs, the VPN hub, EKS clusters and nodes, IAM and Pod Identity roles,</text>
+  <text x="816"y="92">ECR repos, Secrets Manager entries, the WAF web ACL, the TLS certificate</text>
+  <text class="tb" x="708" y="112">Cloudflare</text>
+  <text x="816"y="112">zone settings, cache and firewall rules, the origin header, public names</text>
+  <text class="tb" x="708" y="132">Kubernetes</text>
+  <text x="816"y="132">ArgoCD itself, with read-only keys to its repos</text>
+
+  <path class="l l-n" d="M286,104 H330" marker-end="url(#f2-n)"/>
+  <path class="l l-n" d="M650,104 H694" marker-end="url(#f2-n)"/>
+
+  <!-- CI and promotion -->
+  <rect class="box" x="16" y="196" width="270" height="104" rx="6"/>
+  <text class="tb" x="30" y="222">Developer, release manager</text>
+  <text x="30" y="242">push to main: dev</text>
+  <text x="30" y="260">tag stag_*: staging</text>
+  <text x="30" y="278">tag prod_*: production</text>
+
+  <rect class="box" x="330" y="196" width="320" height="104" rx="6"/>
+  <text class="tb" x="344" y="222">GitHub Actions in bagel</text>
+  <text x="344" y="242">CI: test, build, scan with Trivy, push</text>
+  <text x="344" y="260">Promote: check the guardrails, write the tag</text>
+  <text x="344" y="278">AWS: an OIDC role, no stored keys</text>
+
+  <rect class="box" x="694" y="196" width="610" height="104" rx="6"/>
+  <text class="tb" x="708" y="224">ECR</text>
+  <text x="816"y="224">images: sha-xxxxxxx per commit, vX.Y.Z per release,</text>
+  <text x="816"y="242">tags immutable</text>
+  <text class="tb" x="708" y="264">Deploy commits</text>
+  <text x="816"y="264">the image tag in an environment's values:</text>
+  <text x="816"y="282">a commit in bagel-argo-configs</text>
+
+  <path class="l l-n" d="M286,248 H330" marker-end="url(#f2-n)"/>
+  <path class="l l-n" d="M650,248 H694" marker-end="url(#f2-n)"/>
+
+  <path class="l l-acc" d="M900,300 V318 H151 V336" marker-end="url(#f2-acc)"/>
+  <text class="ts mid halo" x="525" y="322">the deploy commit is what ArgoCD syncs</text>
+
+  <!-- ArgoCD -->
+  <rect class="box" x="16" y="336" width="270" height="104" rx="6"/>
+  <text class="tb" x="30" y="362">A change in Git</text>
+  <text x="30" y="382">a commit in bagel-argo-configs</text>
+  <text x="30" y="400">a chart release tag, e.g. bagel-0.2.0</text>
+  <text x="30" y="418">production: the release manager syncs</text>
+
+  <rect class="box" x="330" y="336" width="320" height="104" rx="6"/>
+  <text class="tb" x="344" y="362">ArgoCD, one per cluster</text>
+  <text x="344" y="382">reads the repos with read-only keys</text>
+  <text x="344" y="400">dev, staging: syncs automatically</text>
+  <text x="344" y="418">production: waits for a manual sync</text>
+
+  <rect class="box" x="694" y="336" width="610" height="104" rx="6"/>
+  <text class="tb" x="708" y="370">Kubernetes</text>
+  <text x="816"y="370">every other object: the add-ons, the namespaces with their</text>
+  <text x="816"y="388">quotas, network policies and Pod Security, and the apps'</text>
+  <text x="816"y="406">Deployments, Services, Ingresses, HPAs, ExternalSecrets</text>
+
+  <path class="l l-n" d="M286,388 H330" marker-end="url(#f2-n)"/>
+  <path class="l l-n" d="M650,388 H694" marker-end="url(#f2-n)"/>
+
+  <path class="l l-acc" d="M900,440 V458 H151 V476" marker-end="url(#f2-acc)"/>
+  <text class="ts mid halo" x="525" y="462">its Ingresses and ExternalSecrets start the controllers</text>
+
+  <!-- Controllers -->
+  <rect class="box" x="16" y="476" width="270" height="104" rx="6"/>
+  <text class="tb" x="30" y="510">Objects ArgoCD applied</text>
+  <text x="30" y="530">Ingresses</text>
+  <text x="30" y="548">ExternalSecrets</text>
+
+  <rect class="box" x="330" y="476" width="320" height="104" rx="6"/>
+  <text class="tb" x="344" y="502">Controllers in each cluster</text>
+  <text x="344" y="522">Load Balancer Controller, external-dns,</text>
+  <text x="344" y="540">External Secrets</text>
+  <text x="344" y="558">AWS: a Pod Identity role each</text>
+
+  <rect class="box" x="694" y="476" width="610" height="104" rx="6"/>
+  <text class="tb" x="708" y="500">AWS</text>
+  <text x="816"y="500">the ALBs, their listeners and target groups, the WAF attached</text>
+  <text class="tb" x="708" y="520">Cloudflare</text>
+  <text x="816"y="520">the origin-* and argocd-* records</text>
+  <text class="tb" x="708" y="540">Kubernetes</text>
+  <text x="816"y="540">Secrets, copied from Secrets Manager through a read-only</text>
+  <text x="816"y="558">role per environment</text>
+
+  <path class="l l-n" d="M286,528 H330" marker-end="url(#f2-n)"/>
+  <path class="l l-n" d="M650,528 H694" marker-end="url(#f2-n)"/>
+</svg>
+<figcaption>Each object has one owner, and each owner's output is the next one's input: the deploy commit CI writes is what ArgoCD syncs, and the Ingresses and ExternalSecrets ArgoCD applies are what the controllers act on. Terraform builds everything underneath, ArgoCD included.</figcaption>
+</figure>
+
+</body>
+</html>
